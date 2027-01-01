@@ -114,6 +114,13 @@ pub fn name_speakers() -> bool {
     feature_on(Feature::NameSpeakers)
 }
 
+/// Labs › In-person speakers: a recording made in one room has the people on
+/// its microphone told apart by voice (every OS; read at meeting start, to
+/// download the voice model, and at finalization).
+pub fn in_person_speakers() -> bool {
+    feature_on(Feature::InPersonSpeakers)
+}
+
 /// Labs › Name voices from call apps: with Speaker names and Speaker
 /// diarization on, cluster voices even after the call app named someone and
 /// lend a cluster's consistent call-app name to its unnamed lines (macOS and

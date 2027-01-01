@@ -51,6 +51,7 @@ pub const NEEDS: &[(&str, &str)] = &[
     ("labs.meeting_retranscribe", "meetings"),
     ("labs.speaker_diarization", "meetings"),
     ("labs.name_speakers", "meetings"),
+    ("labs.in_person_speakers", "meetings"),
     ("labs.stop_any_call_recording", "meetings"),
     ("labs.meeting_api_status", "meetings"),
     ("labs.meeting_microphone_mute", "meetings"),

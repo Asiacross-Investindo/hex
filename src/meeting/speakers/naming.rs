@@ -236,7 +236,7 @@ pub(in crate::meeting) struct LiveCarryover {
 }
 
 pub(in crate::meeting) fn kick_diarization_model_if_enabled() {
-    if crate::labs::speaker_diarization() {
+    if crate::labs::speaker_diarization() || crate::labs::in_person_speakers() {
         let _ = model::installed_or_kick_background();
     }
 }

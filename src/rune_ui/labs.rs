@@ -744,6 +744,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
         rows.push(row(Feature::MeetingRetranscribe, None));
         rows.push(row(Feature::SpeakerDiarization, None));
         rows.push(row(Feature::NameSpeakers, None));
+        rows.push(row(Feature::InPersonSpeakers, None));
         // Only call-app speaker names (macOS and Windows) have names to lend.
         if caps.meeting_speaker_names {
             rows.push(row(Feature::SpeakerVoiceNames, None));

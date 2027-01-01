@@ -129,6 +129,7 @@ impl Feature {
             Self::MeetingRetranscribe => "Transcribe meetings again",
             Self::SpeakerDiarization => "Speaker diarization",
             Self::NameSpeakers => "Name speakers",
+            Self::InPersonSpeakers => "In-person speakers",
             Self::SpeakerVoiceNames => "Name voices from call apps",
             Self::HorizonTyping => "Type into Omnissa Horizon",
             Self::VocabularySpellings => "Misheard as for every model",
@@ -514,6 +515,9 @@ impl Feature {
             }
             Self::NameSpeakers => {
                 "Give the speakers in a finished meeting their real names, and join two that are the same person"
+            }
+            Self::InPersonSpeakers => {
+                "Tell the people around one microphone apart by voice when an in-person meeting ends, as Speaker 1, Speaker 2, and so on, matched on this device"
             }
             Self::SpeakerVoiceNames => {
                 "With Speaker names and Speaker diarization on, give a named speaker's other lines in the same voice their name instead of Them"

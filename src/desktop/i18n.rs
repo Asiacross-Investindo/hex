@@ -40,6 +40,7 @@ mod history_actions;
 mod horizon_typing;
 mod hud_height;
 mod hungarian;
+mod in_person_speakers;
 mod italian;
 mod labs;
 mod last_session;
@@ -450,6 +451,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         history_actions::TRANSLATIONS,
         start_in_menu_bar::TRANSLATIONS,
         name_speakers::TRANSLATIONS,
+        in_person_speakers::TRANSLATIONS,
         speaker_diarization::TRANSLATIONS,
         speaker_voice_names::TRANSLATIONS,
         cleanup_language::TRANSLATIONS,
