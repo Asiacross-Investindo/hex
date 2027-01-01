@@ -16,7 +16,7 @@ impl Meeting {
             Some((speakers, entries)) => (speakers, entries),
             None => (&self.manifest.speakers, &self.entries),
         };
-        Snapshot::new(speakers, entries)
+        Snapshot::of(&self.manifest, speakers, entries)
     }
 }
 

@@ -313,6 +313,9 @@ pub struct Speaker {
     pub(super) from: NameSource,
     /// What a typed `name` covers, when that was a name too.
     earlier: Option<typed::Earlier>,
+    /// The whole track a typed `name` is for: `You` or `Them`. Its lines
+    /// carry no id on disk.
+    track: Option<MeetingSource>,
 }
 
 impl Speaker {
@@ -333,7 +336,8 @@ impl Serialize for Speaker {
         let fields = 3
             + usize::from(self.key.is_some())
             + usize::from(self.voice.is_some())
-            + usize::from(self.earlier.is_some());
+            + usize::from(self.earlier.is_some())
+            + usize::from(self.track.is_some());
         let mut out = serializer.serialize_struct("Speaker", fields)?;
         if let Some(ref key) = self.key {
             out.serialize_field("key", key)?;
@@ -346,6 +350,9 @@ impl Serialize for Speaker {
         out.serialize_field("from", &self.from)?;
         if let Some(ref earlier) = self.earlier {
             out.serialize_field("earlier", earlier)?;
+        }
+        if let Some(ref track) = self.track {
+            out.serialize_field("track", track)?;
         }
         out.end()
     }
@@ -383,6 +390,7 @@ impl Speakers {
             name: Some(name),
             from,
             earlier: None,
+            track: None,
         });
         id
     }
@@ -398,6 +406,7 @@ impl Speakers {
             name: None,
             from: NameSource::Voice,
             earlier: None,
+            track: None,
         });
         id
     }
@@ -417,6 +426,7 @@ impl Speakers {
             name: None,
             from: NameSource::Voice,
             earlier: None,
+            track: None,
         });
         chosen
     }
@@ -457,6 +467,8 @@ impl From<Vec<serde_json::Value>> for Speakers {
             from: NameSource,
             #[serde(default)]
             earlier: Option<serde_json::Value>,
+            #[serde(default)]
+            track: Option<serde_json::Value>,
         }
         let mut speakers = Self::default();
         for row in saved {
@@ -465,6 +477,9 @@ impl From<Vec<serde_json::Value>> for Speakers {
             };
             let Some(id) = SpeakerId::parse(&row.id).filter(|id| speakers.find(id).is_none())
             else {
+                continue;
+            };
+            let Ok(track) = speakers.saved_track(row.track, row.from) else {
                 continue;
             };
             let (name, voice) = match row.from {
@@ -516,6 +531,7 @@ impl From<Vec<serde_json::Value>> for Speakers {
                 name,
                 from: row.from,
                 earlier: typed::Earlier::saved(row.earlier, row.from),
+                track,
             });
         }
         speakers
@@ -564,10 +580,10 @@ pub enum Label<'a> {
 }
 
 impl<'a> Label<'a> {
-    /// The rule. Remote speech takes the name or voice cluster of its speaker
-    /// when there is one; everything else is called what its track is called,
-    /// and an imported file's one track is `Speaker`. The microphone is always
-    /// the local user, whatever a line claims.
+    /// The rule. A line takes its speaker's name, and remote speech its voice
+    /// cluster; everything else is called what its track is called, and an
+    /// imported file's one track is `Speaker`. Whose name a microphone line
+    /// may take is [`Labels::speaker`]'s to say.
     pub fn of(source: MeetingSource, name: Option<&'a SpeakerName>, tracks: Tracks) -> Self {
         Self::of_speaker(source, name, None, tracks)
     }
@@ -579,7 +595,7 @@ impl<'a> Label<'a> {
         tracks: Tracks,
     ) -> Self {
         match (source, name, voice, tracks) {
-            (MeetingSource::System, Some(name), _, _) => Self::Named(name),
+            (_, Some(name), _, _) => Self::Named(name),
             (MeetingSource::System, None, Some(voice), _) => Self::Voice(voice),
             (_, _, _, Tracks::Imported) => Self::Speaker,
             (MeetingSource::Microphone, _, _, Tracks::Call) => Self::You,
@@ -678,7 +694,7 @@ impl<'a> Labels<'a> {
     }
 
     pub fn of(self, entry: &TranscriptEntry) -> Label<'a> {
-        let speaker = entry.speaker.as_ref().and_then(|id| self.speakers.find(id));
+        let speaker = self.speaker(entry);
         Label::of_speaker(
             entry.source,
             speaker.and_then(|s| s.name.as_ref()),
@@ -687,20 +703,31 @@ impl<'a> Labels<'a> {
         )
     }
 
+    /// Who said `entry`, when the table knows. The microphone is the local
+    /// user whatever a line or a call app claims: only a name the user typed
+    /// renames it.
+    fn speaker(self, entry: &TranscriptEntry) -> Option<&'a Speaker> {
+        let speaker = self.speakers.find(entry.speaker.as_ref()?)?;
+        (entry.source == MeetingSource::System || speaker.typed_name().is_some()).then_some(speaker)
+    }
+
     /// What a track's lines are called when nobody is named for them.
     pub fn track(self, source: MeetingSource) -> Label<'a> {
         Label::of(source, None, self.tracks)
     }
 
-    /// Every label a reader of this meeting can meet: the tracks', then each
-    /// named or voice-separated speaker.
+    /// Every label a reader of this meeting can meet: the tracks' nobody
+    /// named, then each named or voice-separated speaker.
     pub fn everyone(self) -> impl Iterator<Item = &'a str> {
-        let tracks: &[Label<'a>] = match self.tracks {
-            Tracks::Imported => &[Label::Speaker],
-            Tracks::Call => &[Label::You, Label::Them],
+        let tracks: &[MeetingSource] = match self.tracks {
+            Tracks::Imported => &[MeetingSource::System],
+            Tracks::Call => &[MeetingSource::Microphone, MeetingSource::System],
         };
-        let tracks = tracks.iter().map(|label| label.as_str());
-        tracks.chain(self.speakers.names())
+        tracks
+            .iter()
+            .filter(move |track| self.speakers.track_name(**track).is_none())
+            .map(move |track| self.track(*track).as_str())
+            .chain(self.speakers.names())
     }
 }
 

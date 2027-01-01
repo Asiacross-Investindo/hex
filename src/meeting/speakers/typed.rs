@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Label, NameSource, Speaker, SpeakerId, SpeakerName, Speakers, Tracks};
-use crate::meeting::MeetingSource;
+use crate::meeting::{MeetingSource, TranscriptEntry};
 
 /// The name a speaker had before the user typed one. A voice cluster needs
 /// none: its row keeps its number.
@@ -56,6 +56,70 @@ impl Speakers {
         }
         true
     }
+
+    /// Calls everyone on `track` what the user typed, or with `None` what the
+    /// track is called. Each track has at most one row, under an id none of
+    /// `lines` holds: one left from a lost row must not become this person.
+    pub(in crate::meeting) fn name_track(
+        &mut self,
+        track: MeetingSource,
+        typed: Option<SpeakerName>,
+        lines: &[TranscriptEntry],
+    ) {
+        self.0
+            .retain(|row| row.track != Some(track) || typed.is_some());
+        if typed.is_none() {
+            return;
+        }
+        if let Some(row) = self.0.iter_mut().find(|row| row.track == Some(track)) {
+            row.name = typed;
+            return;
+        }
+        let held = |id: &SpeakerId| lines.iter().any(|line| line.speaker.as_ref() == Some(id));
+        let id = (1..)
+            .filter_map(SpeakerId::numbered)
+            .find(|id| self.find(id).is_none() && !held(id))
+            .expect("a meeting has fewer speakers than there are ids");
+        self.0.push(Speaker {
+            key: None,
+            voice: None,
+            id,
+            name: typed,
+            from: NameSource::User,
+            earlier: None,
+            track: Some(track),
+        });
+    }
+
+    /// The name the user typed for everyone on `track`.
+    pub(in crate::meeting) fn track_name(&self, track: MeetingSource) -> Option<&SpeakerName> {
+        self.track_row(track)?.typed_name()
+    }
+
+    pub(super) fn track_row(&self, track: MeetingSource) -> Option<&Speaker> {
+        self.0.iter().find(|row| row.track == Some(track))
+    }
+
+    /// Whether any row is a remote speaker, not a whole track's name.
+    pub(in crate::meeting) fn separated(&self) -> bool {
+        self.0.iter().any(|row| row.track.is_none())
+    }
+
+    /// Reads a row's saved `track`. Only a typed name can be a track's, and
+    /// only one: any other row with a `track` is refused, so nothing a call
+    /// app showed can rename the microphone.
+    pub(super) fn saved_track(
+        &self,
+        track: Option<serde_json::Value>,
+        from: NameSource,
+    ) -> Result<Option<MeetingSource>, ()> {
+        let Some(track) = track else { return Ok(None) };
+        let track = serde_json::from_value(track).map_err(drop)?;
+        if from != NameSource::User || self.track_name(track).is_some() {
+            return Err(());
+        }
+        Ok(Some(track))
+    }
 }
 
 impl Speaker {
@@ -100,7 +164,6 @@ impl Speaker {
 mod tests {
     use super::super::{Labels, VoiceCluster};
     use super::*;
-    use crate::meeting::TranscriptEntry;
 
     fn name(shown: &str) -> Option<SpeakerName> {
         SpeakerName::parse(shown)
@@ -164,6 +227,40 @@ mod tests {
         speakers.rename(&shown, name("Priya Nair"));
         speakers.rename(&shown, name("Priya's iPhone"));
         assert_eq!(speakers, untouched);
+    }
+
+    #[test]
+    fn a_track_has_one_typed_name_and_loses_its_row_with_it() {
+        use MeetingSource::{Microphone, System};
+        let (mut speakers, ..) = call();
+        let untouched = speakers.clone();
+        speakers.name_track(Microphone, name("Ana"), &[]);
+        speakers.name_track(Microphone, name("Ben"), &[]);
+        assert_eq!(
+            serde_json::to_value(&speakers).unwrap()[2],
+            serde_json::json!({"id": "s3", "name": "Ben", "from": "user", "track": "microphone"})
+        );
+        assert_eq!(reread(&speakers), speakers);
+        assert_eq!(speakers.track_name(Microphone), name("Ben").as_ref());
+        assert_eq!(speakers.track_name(System), None);
+        speakers.name_track(Microphone, None, &[]);
+        assert_eq!(speakers, untouched);
+    }
+
+    #[test]
+    fn a_row_that_could_not_name_a_track_is_dropped() {
+        let read: Speakers = serde_json::from_value(serde_json::json!([
+            {"id": "s1", "name": "Mallory", "from": "call_app", "track": "microphone"},
+            {"id": "s2", "name": "Ana", "from": "user", "track": "microphone"},
+            {"id": "s3", "name": "Ben", "from": "user", "track": "microphone"},
+            {"id": "s4", "name": "Cat", "from": "user", "track": "ceiling"},
+        ]))
+        .unwrap();
+        assert_eq!(read.0.len(), 1);
+        assert_eq!(
+            read.track_name(MeetingSource::Microphone),
+            name("Ana").as_ref()
+        );
     }
 
     #[test]

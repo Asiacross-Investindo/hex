@@ -180,14 +180,21 @@ impl MeetingsPane {
         let entries = notes
             .turns()
             .iter()
-            .filter(|turn| !turn.mine)
             .map(|turn| {
+                let source = if turn.mine {
+                    MeetingSource::Microphone
+                } else {
+                    MeetingSource::System
+                };
                 let mut line = TranscriptEntry::new(
-                    MeetingSource::System,
+                    source,
                     turn.start_ms,
                     turn.start_ms + 1_000,
                     turn.text.clone(),
                 );
+                if turn.mine {
+                    return line;
+                }
                 // The two voices alternate; the last line is the phone's.
                 ids.reverse();
                 line.speaker = Some(
@@ -201,8 +208,8 @@ impl MeetingsPane {
                 line
             })
             .collect::<Vec<_>>();
-        notes.names =
-            crate::meeting::speaker_names::Snapshot::new(&table, &entries).map(std::sync::Arc::new);
+        notes.names = crate::meeting::speaker_names::Snapshot::new(&table, &entries, true)
+            .map(std::sync::Arc::new);
     }
 
     /// The fixture with recordings from more call services: a Zoom call, a

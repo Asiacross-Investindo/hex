@@ -339,8 +339,8 @@ fn a_line_is_called_by_its_speakers_name_or_else_what_it_always_was() {
         (System, Some(&priya), Tracks::Call, "Priya Nair"),
         (System, None, Tracks::Call, "Them"),
         (Microphone, None, Tracks::Call, "You"),
-        // The microphone is the local user, whatever a line claims.
-        (Microphone, Some(&priya), Tracks::Call, "You"),
+        // Only a name the user typed reaches the rule for the microphone.
+        (Microphone, Some(&priya), Tracks::Call, "Priya Nair"),
         // An imported file has one track.
         (System, None, Tracks::Imported, "Speaker"),
         (Microphone, None, Tracks::Imported, "Speaker"),
@@ -350,8 +350,21 @@ fn a_line_is_called_by_its_speakers_name_or_else_what_it_always_was() {
         let got = Label::of(source, name, tracks);
         assert_eq!(got.as_str(), label, "{source:?} {name:?} {tracks:?}");
         assert_eq!(got.to_string(), label);
-        assert_eq!(got.name(), name.filter(|_| source == System));
+        assert_eq!(got.name(), name);
     }
+}
+
+#[test]
+fn only_a_typed_name_renames_the_microphone_whatever_a_line_claims() {
+    let mut speakers = Speakers::default();
+    let shown = speakers.add(name("Priya Nair"), NameSource::CallApp);
+    let mut line = TranscriptEntry::new(MeetingSource::Microphone, 0, 900, "Hi.");
+    line.speaker = Some(shown);
+    assert_eq!(Labels::by_track(&speakers).of(&line).as_str(), "You");
+    speakers.name_track(MeetingSource::Microphone, Some(name("Ana")), &[]);
+    let lines = [line];
+    let view = ReaderView::of(&speakers, &lines);
+    assert_eq!(view.labels(false).of(&view.entries[0]).as_str(), "Ana");
 }
 
 #[test]
