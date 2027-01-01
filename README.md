@@ -234,7 +234,7 @@ API key, and sends no audio or text anywhere. Its tools are:
 
 - `list_meetings`: recorded meetings, newest first
 - `search_transcripts`: stemmed, fuzzy, BM25-ranked search over transcripts and notes
-- `get_transcript`: a meeting as You/Them turns, optionally one time range or speaker
+- `get_transcript`: a meeting as speaker turns, optionally one time range or speaker
 - `get_meeting_notes`: the stored title and summary, when there is one
 - `get_chapters`: the topics a meeting moved through, when it has chapters
 

@@ -281,4 +281,4 @@ fn refresh_export(manifest: &mut MeetingManifest, entries: &[TranscriptEntry]) -
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

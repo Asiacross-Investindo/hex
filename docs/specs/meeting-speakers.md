@@ -1,6 +1,6 @@
 # Spec: In-person speakers and speaker names — V1
 
-**Status:** Approved 2027-01-01. Nothing here is implemented yet.
+**Status:** Approved 2027-01-01. Stage 1 is built, behind Labs › Name speakers; Stage 2 is not.
 
 **Related issues:** #1137 (several people on one microphone), #4426 (name numbered
 speakers), #4330 (merge two speakers), #4332 (rename from the command line).
