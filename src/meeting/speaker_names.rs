@@ -14,7 +14,7 @@ use super::write::MeetingWrite;
 use super::write::markdown::{RewriteOutcome, RewritePolicy, rewrite};
 use super::{
     FINAL_PENDING_FILE, Label, Labels, MeetingManifest, MeetingSource, MeetingStatus, SpeakerName,
-    Speakers, TranscriptEntry, final_transcript_exists, meeting_is_active, write_manifest,
+    Speakers, Tracks, TranscriptEntry, final_transcript_exists, meeting_is_active, write_manifest,
 };
 
 /// A speaker the user can name.
@@ -82,7 +82,7 @@ impl Snapshot {
         table: &Speakers,
         entries: &[TranscriptEntry],
     ) -> Option<Self> {
-        let online = !manifest.imported
+        let online = manifest.tracks() == Tracks::Call
             && (manifest.app.is_some()
                 || entries
                     .iter()
@@ -93,14 +93,15 @@ impl Snapshot {
     /// The speakers heard in `entries`, in the table's order, then the tracks
     /// that stand for one person: in an `online` meeting `You`, and `Them`
     /// while no remote speaker was separated. A leftover `Them` means nobody
-    /// knows who. `None` when there is nobody to name.
+    /// knows who. Online, the microphone is nobody else whatever a line
+    /// claims. `None` when there is nobody to name.
     pub fn new(table: &Speakers, entries: &[TranscriptEntry], online: bool) -> Option<Self> {
         let mut speakers = table
             .0
             .iter()
             .filter_map(|speaker| {
                 let said = entries.iter().filter(|entry| {
-                    entry.source == MeetingSource::System
+                    (entry.source == MeetingSource::System || !online)
                         && entry.speaker.as_ref() == Some(&speaker.id)
                 });
                 Some(Nameable {

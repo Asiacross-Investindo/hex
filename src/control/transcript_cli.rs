@@ -657,6 +657,9 @@ struct MeetingRow<'a> {
     /// The meeting's named speakers; only meetings with some carry the field.
     #[serde(skip_serializing_if = "Option::is_none")]
     speakers: Option<&'a crate::meeting::Speakers>,
+    /// The microphone heard a room, so its lines are not the user's alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    in_person: bool,
     /// The meeting's tags, `[]` for none; only while Labs › Meeting tags is
     /// on.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -681,6 +684,7 @@ fn meeting_row(meeting: &Meeting, now: u64, tags: bool) -> MeetingRow<'_> {
         },
         warnings: &meeting.warnings,
         speakers: Some(&meeting.manifest.speakers).filter(|speakers| !speakers.is_empty()),
+        in_person: meeting.manifest.in_person,
         tags: tags.then_some(meeting.manifest.tags.as_slice()),
     }
 }
@@ -835,7 +839,8 @@ fn meetings_to(
             let range = OffsetRange::parse(from.as_deref(), to.as_deref())?;
             let meeting = resolve(&library, id)?;
             if let Some(format) = subtitles {
-                let labels = Labels::by_track(&meeting.manifest.speakers);
+                let manifest = &meeting.manifest;
+                let labels = Labels::new(&manifest.speakers, manifest.plain_tracks());
                 let text = match chapter {
                     Some(number) => {
                         let view = meeting.chapter(*number, now)?;

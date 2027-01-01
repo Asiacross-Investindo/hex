@@ -952,6 +952,7 @@ fn imported_meetings_render_speaker_consistently_across_export_query_chapters_an
         audio_removed_at_ms: None,
         transcript_language: None,
         imported: true,
+        in_person: false,
         speakers: Default::default(),
         diarizer_version: None,
         warnings: Vec::new(),

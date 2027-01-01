@@ -648,6 +648,7 @@ mod tests {
             audio_removed_at_ms: None,
             transcript_language: None,
             imported: false,
+            in_person: false,
             speakers: Default::default(),
             diarizer_version: None,
             warnings: Vec::new(),

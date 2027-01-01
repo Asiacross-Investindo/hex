@@ -299,11 +299,11 @@ pub enum NameSource {
     Calendar,
     /// Typed or chosen by the user.
     User,
-    /// Clustered by voice on `system.wav` without a participant name.
+    /// Clustered by voice without a participant name.
     Voice,
 }
 
-/// One remote speaker a meeting could name or separate by voice.
+/// One speaker a meeting could name or separate by voice.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Speaker {
     pub(super) key: Option<evidence::ParticipantKey>,
@@ -539,11 +539,13 @@ impl From<Vec<serde_json::Value>> for Speakers {
 }
 
 /// How a recording's tracks are called when nobody is named: a call has
-/// `You` and `Them`, and an imported audio file has one track, `Speaker`.
+/// `You` and `Them`, an imported audio file has one track, `Speaker`, and so
+/// has a meeting in one room, whose microphone heard everyone.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Tracks {
     Call,
     Imported,
+    InPerson,
 }
 
 /// Characters that draw nothing but can hide or reorder text: zero-width
@@ -571,7 +573,8 @@ pub enum Label<'a> {
     You,
     /// Remote speech nobody has been named for.
     Them,
-    /// The single track of an imported audio file.
+    /// The single track of an imported audio file, or someone in the room
+    /// nobody could tell apart.
     Speaker,
     /// A remote speaker, by a name from the meeting's table.
     Named(&'a SpeakerName),
@@ -580,10 +583,10 @@ pub enum Label<'a> {
 }
 
 impl<'a> Label<'a> {
-    /// The rule. A line takes its speaker's name, and remote speech its voice
-    /// cluster; everything else is called what its track is called, and an
-    /// imported file's one track is `Speaker`. Whose name a microphone line
-    /// may take is [`Labels::speaker`]'s to say.
+    /// The rule. A line takes its speaker's name, and speech that isn't the
+    /// user's alone its voice cluster; everything else is called what its
+    /// track is called. Whose name a microphone line may take is
+    /// [`Labels::speaker`]'s to say.
     pub fn of(source: MeetingSource, name: Option<&'a SpeakerName>, tracks: Tracks) -> Self {
         Self::of_speaker(source, name, None, tracks)
     }
@@ -596,8 +599,9 @@ impl<'a> Label<'a> {
     ) -> Self {
         match (source, name, voice, tracks) {
             (_, Some(name), _, _) => Self::Named(name),
-            (MeetingSource::System, None, Some(voice), _) => Self::Voice(voice),
-            (_, _, _, Tracks::Imported) => Self::Speaker,
+            (MeetingSource::System, None, Some(voice), _)
+            | (_, None, Some(voice), Tracks::InPerson) => Self::Voice(voice),
+            (_, _, _, Tracks::Imported | Tracks::InPerson) => Self::Speaker,
             (MeetingSource::Microphone, _, _, Tracks::Call) => Self::You,
             (MeetingSource::System, None, None, Tracks::Call) => Self::Them,
         }
@@ -667,30 +671,13 @@ pub struct Labels<'a> {
 }
 
 impl<'a> Labels<'a> {
-    /// `You` and `Them` by track, with the names `speakers` knows, even for
-    /// an imported file: what prompts, subtitles and the meeting folder's own
-    /// `transcript.md` have always said.
+    /// `You` and `Them` by track, with the names `speakers` knows.
     pub fn by_track(speakers: &'a Speakers) -> Self {
-        Self {
-            speakers,
-            tracks: Tracks::Call,
-        }
+        Self::new(speakers, Tracks::Call)
     }
 
-    /// An imported audio file's labels: its one track is `Speaker`.
-    pub fn imported(speakers: &'a Speakers) -> Self {
-        Self {
-            speakers,
-            tracks: Tracks::Imported,
-        }
-    }
-
-    fn of_recording(speakers: &'a Speakers, imported: bool) -> Self {
-        if imported {
-            Self::imported(speakers)
-        } else {
-            Self::by_track(speakers)
-        }
+    pub fn new(speakers: &'a Speakers, tracks: Tracks) -> Self {
+        Self { speakers, tracks }
     }
 
     pub fn of(self, entry: &TranscriptEntry) -> Label<'a> {
@@ -703,12 +690,13 @@ impl<'a> Labels<'a> {
         )
     }
 
-    /// Who said `entry`, when the table knows. The microphone is the local
-    /// user whatever a line or a call app claims: only a name the user typed
-    /// renames it.
+    /// Who said `entry`, when the table knows. Outside a room the microphone
+    /// is the local user whatever a line or a call app claims: only a name the
+    /// user typed renames it.
     fn speaker(self, entry: &TranscriptEntry) -> Option<&'a Speaker> {
         let speaker = self.speakers.find(entry.speaker.as_ref()?)?;
-        (entry.source == MeetingSource::System || speaker.typed_name().is_some()).then_some(speaker)
+        let anyone = entry.source == MeetingSource::System || self.tracks == Tracks::InPerson;
+        (anyone || speaker.typed_name().is_some()).then_some(speaker)
     }
 
     /// What a track's lines are called when nobody is named for them.
@@ -721,6 +709,7 @@ impl<'a> Labels<'a> {
     pub fn everyone(self) -> impl Iterator<Item = &'a str> {
         let tracks: &[MeetingSource] = match self.tracks {
             Tracks::Imported => &[MeetingSource::System],
+            Tracks::InPerson => &[MeetingSource::Microphone],
             Tracks::Call => &[MeetingSource::Microphone, MeetingSource::System],
         };
         tracks
@@ -742,10 +731,28 @@ impl Default for Labels<'static> {
 
 impl MeetingManifest {
     /// What this meeting's lines are called where the user reads them: its
-    /// speakers by name or voice cluster, and `Speaker` for an imported
-    /// file's one track.
+    /// speakers by name or voice cluster, and what [`Self::tracks`] says.
     pub fn labels(&self) -> Labels<'_> {
-        Labels::of_recording(&self.speakers, self.imported)
+        Labels::new(&self.speakers, self.tracks())
+    }
+
+    pub fn tracks(&self) -> Tracks {
+        if self.imported {
+            Tracks::Imported
+        } else {
+            self.plain_tracks()
+        }
+    }
+
+    /// [`Self::tracks`] for prompts, subtitles and the meeting folder's own
+    /// `transcript.md`, which have always called an imported file's lines
+    /// `Them`.
+    pub fn plain_tracks(&self) -> Tracks {
+        if self.in_person {
+            Tracks::InPerson
+        } else {
+            Tracks::Call
+        }
     }
 }
 

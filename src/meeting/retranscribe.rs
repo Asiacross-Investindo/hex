@@ -399,6 +399,7 @@ fn run(
     if manifest.status == MeetingStatus::Failed {
         manifest.transcript_language = language;
         manifest.speakers = named.speakers;
+        manifest.in_person = named.in_person;
         manifest.warnings = named.warnings;
         manifest.echo_suppressed_utterances = fresh.echo_suppressed;
         recover(directory, &mut manifest, &entries)?;
@@ -407,6 +408,7 @@ fn run(
     let state = TranscriptState {
         language,
         speakers: named.speakers,
+        in_person: named.in_person,
         diarizer_version: named.diarizer_version,
         warnings: named.warnings,
         echo_suppressed_utterances: fresh.echo_suppressed,
@@ -443,6 +445,8 @@ struct TranscriptState {
     chapters_refined: bool,
     #[serde(default)]
     speakers: Speakers,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    in_person: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     diarizer_version: Option<u8>,
     #[serde(default)]
@@ -461,6 +465,7 @@ impl TranscriptState {
             chapters: manifest.chapters.clone(),
             chapters_refined: manifest.chapters_refined,
             speakers: manifest.speakers.clone(),
+            in_person: manifest.in_person,
             diarizer_version: manifest.diarizer_version,
             warnings: manifest.warnings.clone(),
             echo_suppressed_utterances: manifest.echo_suppressed_utterances,
@@ -475,6 +480,7 @@ impl TranscriptState {
         manifest.chapters = self.chapters;
         manifest.chapters_refined = self.chapters_refined;
         manifest.speakers = self.speakers;
+        manifest.in_person = self.in_person;
         manifest.diarizer_version = self.diarizer_version;
         manifest.warnings = self.warnings;
         manifest.echo_suppressed_utterances = self.echo_suppressed_utterances;

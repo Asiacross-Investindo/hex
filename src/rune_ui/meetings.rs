@@ -28,6 +28,7 @@ use super::platform::MeetingRequest;
 use super::{Menu, Ui};
 use crate::desktop::file_dialog::{Dialog, Filter, Pending, Target};
 use crate::desktop::i18n::{tr, tr_fill, tr_named};
+use crate::meeting::Tracks;
 
 mod again;
 pub(in crate::rune_ui) mod audio_source;
@@ -67,7 +68,7 @@ impl Status {
     }
 }
 
-/// One speaker turn. `mine` is the microphone side ("You").
+/// One speaker turn. `mine` is the microphone side: "You", except in a room.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Turn {
     pub(super) mine: bool,
@@ -186,9 +187,9 @@ pub(super) struct Meeting {
     /// The speakers of a finished transcript, for Labs › Name speakers.
     pub(super) names: Option<std::sync::Arc<crate::meeting::speaker_names::Snapshot>>,
     pub(super) chapters: std::sync::Arc<[Chapter]>,
-    /// Imported from an audio file (Labs › Import audio): its one track is
-    /// labelled Speaker.
-    pub(super) imported: bool,
+    /// What its turns are called when nobody is named: `You` and `Them`, or
+    /// `Speaker` for an audio file and for a meeting in one room.
+    pub(super) tracks: Tracks,
     /// How long it is kept once finished, as `MeetingRetention::label`;
     /// `None` when it is kept for good.
     pub(super) kept_for: Option<&'static str>,
@@ -342,11 +343,11 @@ pub(super) fn length(milliseconds: u64) -> String {
 }
 
 /// Speaker turns as Markdown, delegating to the canonical meeting renderer.
-fn transcript_markdown(turns: &[Turn], imported: bool) -> String {
+fn transcript_markdown(turns: &[Turn], tracks: Tracks) -> String {
     crate::meeting::render_turns_markdown(
         turns
             .iter()
-            .map(|turn| (turn.label(imported), turn.start_ms, turn.text.as_str())),
+            .map(|turn| (turn.label(tracks), turn.start_ms, turn.text.as_str())),
     )
 }
 
@@ -946,7 +947,7 @@ fn copy_action(p: Paint, pane: &MeetingsPane, meeting: &Meeting, what: &'static 
     let id = meeting.id.clone();
     let press = move |ui: &mut Ui, tx: &mut Tx| {
         if let Some(meeting) = ui.meetings.meeting(&id) {
-            let markdown = transcript_markdown(meeting.turns(), meeting.imported);
+            let markdown = transcript_markdown(meeting.turns(), meeting.tracks);
             copy(ui, tx, id.clone(), what, markdown);
         }
     };
@@ -1211,7 +1212,7 @@ fn copy_detail(ui: &mut Ui, tx: &mut Tx, id: &str, what: &'static str) {
             .then(|| meeting.turns().last().map_or(0, |turn| turn.start_ms));
         super::meeting_capsules::meeting_agent_prompt(&meeting.id, shown_title(meeting), recording)
     } else {
-        transcript_markdown(meeting.turns(), meeting.imported)
+        transcript_markdown(meeting.turns(), meeting.tracks)
     };
     copy(ui, tx, id.to_string(), what, text);
 }
@@ -1366,10 +1367,11 @@ mod tests {
             pause_before_ms: None,
             entries: Vec::new(),
         };
-        assert!(transcript_markdown(&[turn(false)], true).contains("**Speaker** · 00:01"));
-        assert!(transcript_markdown(&[turn(true)], true).contains("**Speaker**"));
-        assert!(transcript_markdown(&[turn(true)], false).contains("**You**"));
-        assert!(transcript_markdown(&[turn(false)], false).contains("**Them**"));
+        let imported = Tracks::Imported;
+        assert!(transcript_markdown(&[turn(false)], imported).contains("**Speaker** · 00:01"));
+        assert!(transcript_markdown(&[turn(true)], imported).contains("**Speaker**"));
+        assert!(transcript_markdown(&[turn(true)], Tracks::Call).contains("**You**"));
+        assert!(transcript_markdown(&[turn(false)], Tracks::Call).contains("**Them**"));
     }
 
     /// Linux and Windows carry meeting requests out in the window's own

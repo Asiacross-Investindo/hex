@@ -345,6 +345,10 @@ fn a_line_is_called_by_its_speakers_name_or_else_what_it_always_was() {
         (System, None, Tracks::Imported, "Speaker"),
         (Microphone, None, Tracks::Imported, "Speaker"),
         (System, Some(&priya), Tracks::Imported, "Priya Nair"),
+        // A room's microphone heard everyone, so it is nobody in particular.
+        (Microphone, None, Tracks::InPerson, "Speaker"),
+        (System, None, Tracks::InPerson, "Speaker"),
+        (Microphone, Some(&priya), Tracks::InPerson, "Priya Nair"),
     ];
     for (source, name, tracks, label) in cases {
         let got = Label::of(source, name, tracks);
@@ -364,7 +368,35 @@ fn only_a_typed_name_renames_the_microphone_whatever_a_line_claims() {
     speakers.name_track(MeetingSource::Microphone, Some(name("Ana")), &[]);
     let lines = [line];
     let view = ReaderView::of(&speakers, &lines);
-    assert_eq!(view.labels(false).of(&view.entries[0]).as_str(), "Ana");
+    assert_eq!(
+        view.labels(Tracks::Call).of(&view.entries[0]).as_str(),
+        "Ana"
+    );
+}
+
+/// A line nobody was matched to in an in-person meeting is `Speaker`, never
+/// `You`: the microphone heard the whole room.
+#[test]
+fn an_unsure_line_in_the_room_is_never_credited_to_the_user() {
+    let mut speakers = Speakers::default();
+    let voice = speakers.add_voice(VoiceCluster::numbered(2).unwrap());
+    let mut line = TranscriptEntry::new(MeetingSource::Microphone, 0, 900, "Agreed.");
+    let called = |line: &TranscriptEntry, tracks| {
+        let labels = Labels::new(&speakers, tracks);
+        labels.of(line).as_str().to_owned()
+    };
+    assert_eq!(called(&line, Tracks::InPerson), "Speaker");
+    line.speaker = Some(id(9));
+    assert_eq!(called(&line, Tracks::InPerson), "Speaker");
+    line.speaker = Some(voice);
+    assert_eq!(called(&line, Tracks::InPerson), "Speaker 2");
+    // The same line in a call is still the user's.
+    assert_eq!(called(&line, Tracks::Call), "You");
+    let labels = Labels::new(&speakers, Tracks::InPerson);
+    assert_eq!(
+        labels.everyone().collect::<Vec<_>>(),
+        ["Speaker", "Speaker 2"]
+    );
 }
 
 #[test]

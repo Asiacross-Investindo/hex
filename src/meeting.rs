@@ -330,7 +330,11 @@ pub struct MeetingManifest {
     /// labelled Speaker.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub imported: bool,
-    /// The remote speakers this meeting could name or separate by voice; a
+    /// Recorded in one room, with several voices told apart on the microphone
+    /// (Labs › In-person speakers). Its lines are never `You`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_person: bool,
+    /// The speakers this meeting could name or separate by voice; a
     /// transcript line's `speaker` is an id in this table. Empty unless
     /// something named or clustered one.
     #[serde(default, skip_serializing_if = "Speakers::is_empty")]
@@ -561,6 +565,7 @@ pub fn record(
         audio_removed_at_ms: None,
         transcript_language: None,
         imported: false,
+        in_person: false,
         speakers: Speakers::default(),
         diarizer_version: None,
         warnings: Vec::new(),
@@ -1335,7 +1340,7 @@ pub fn show(id: &str) -> Result<String> {
     }
     let manifest = read_manifest(&directory)?;
     let mut markdown = format!("# {}\n\n", manifest.title);
-    let labels = Labels::by_track(&manifest.speakers);
+    let labels = Labels::new(&manifest.speakers, manifest.plain_tracks());
     for entry in transcript_entries_in(&directory)? {
         markdown.push_str(&markdown::folder_line(labels, &entry));
         markdown.push('\n');

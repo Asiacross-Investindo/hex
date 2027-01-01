@@ -28,8 +28,65 @@ impl Drop for Call {
     }
 }
 
+fn online(manifest: &mut MeetingManifest) -> Vec<TranscriptEntry> {
+    let table = &mut manifest.speakers;
+    let one = table.add_voice(VoiceCluster::numbered(1).unwrap());
+    let two = table.add_voice(VoiceCluster::numbered(2).unwrap());
+    let shown = table.add(name("Priya's iPhone").unwrap(), NameSource::CallApp);
+    let said = |speaker: Option<&SpeakerId>, second: u64, text: &str| {
+        let source = match speaker {
+            Some(_) => MeetingSource::System,
+            None => MeetingSource::Microphone,
+        };
+        let mut line = TranscriptEntry::new(source, second * 1_000, second * 1_000 + 900, text);
+        line.speaker = speaker.cloned();
+        line
+    };
+    vec![
+        said(None, 1, "Shall we start?"),
+        said(Some(&one), 5, "Yes."),
+        said(Some(&one), 9, "I finished the migration on Friday."),
+        said(Some(&two), 20, "Great."),
+        said(Some(&shown), 22, "Hello."),
+    ]
+}
+
+fn in_person(manifest: &mut MeetingManifest) -> Vec<TranscriptEntry> {
+    (manifest.app, manifest.in_person) = (None, true);
+    let table = &mut manifest.speakers;
+    let one = table.add_voice(VoiceCluster::numbered(1).unwrap());
+    let two = table.add_voice(VoiceCluster::numbered(2).unwrap());
+    let said = |source, speaker: Option<&SpeakerId>, second: u64, text: &str| {
+        let mut line = TranscriptEntry::new(source, second * 1_000, second * 1_000 + 900, text);
+        line.speaker = speaker.cloned();
+        line
+    };
+    vec![
+        said(MeetingSource::Microphone, Some(&one), 1, "Shall we start?"),
+        said(
+            MeetingSource::Microphone,
+            Some(&two),
+            5,
+            "The budget is ready.",
+        ),
+        said(MeetingSource::Microphone, None, 9, "Agreed."),
+        said(MeetingSource::System, None, 20, "Ding."),
+    ]
+}
+
 impl Call {
     fn new(test: &str) -> Self {
+        Self::of(test, online)
+    }
+
+    /// Two voices around one microphone, a line from neither, and a sound the
+    /// computer played.
+    pub(crate) fn in_person(test: &str) -> Self {
+        Self::of(test, in_person)
+    }
+
+    /// A finished meeting of the lines `heard` gives, which sets its table.
+    fn of(test: &str, heard: fn(&mut MeetingManifest) -> Vec<TranscriptEntry>) -> Self {
         let id = format!("names-{test}-{}", std::process::id());
         let root = std::env::temp_dir().join(format!("hex-{id}"));
         let base = root.join("meetings");
@@ -40,26 +97,7 @@ impl Call {
         ))
         .unwrap();
         manifest.id = id;
-        let table = &mut manifest.speakers;
-        let one = table.add_voice(VoiceCluster::numbered(1).unwrap());
-        let two = table.add_voice(VoiceCluster::numbered(2).unwrap());
-        let shown = table.add(name("Priya's iPhone").unwrap(), NameSource::CallApp);
-        let said = |speaker: Option<&SpeakerId>, second: u64, text: &str| {
-            let source = match speaker {
-                Some(_) => MeetingSource::System,
-                None => MeetingSource::Microphone,
-            };
-            let mut line = TranscriptEntry::new(source, second * 1_000, second * 1_000 + 900, text);
-            line.speaker = speaker.cloned();
-            line
-        };
-        let entries = [
-            said(None, 1, "Shall we start?"),
-            said(Some(&one), 5, "Yes."),
-            said(Some(&one), 9, "I finished the migration on Friday."),
-            said(Some(&two), 20, "Great."),
-            said(Some(&shown), 22, "Hello."),
-        ];
+        let entries = heard(&mut manifest);
         meeting::publish_transcript_files(&directory, &manifest, &entries).unwrap();
         let export = base.join("Meeting.md");
         let document = notes::apply_notes(
@@ -369,4 +407,22 @@ fn a_meeting_without_a_summary_gets_none_from_its_names() {
     write_manifest(&call.directory, &manifest).unwrap();
     call.save([Some("Ana"), None, None]).unwrap();
     assert_eq!(call.manifest().notes, None);
+}
+
+#[test]
+fn everyone_in_a_room_can_be_named_but_a_line_from_nobody_known_cannot() {
+    let call = Call::in_person("room");
+    let snapshot = call.snapshot();
+    let labels = snapshot.speakers.iter().map(|who| who.label().as_str());
+    assert_eq!(labels.collect::<Vec<_>>(), ["Speaker 1", "Speaker 2"]);
+    snapshot
+        .save_in(&call.directory, &[name("Ana"), None])
+        .unwrap();
+    let folder = call.read("transcript.md");
+    assert!(
+        folder.contains("**00:01 Ana**  Shall we start?"),
+        "{folder}"
+    );
+    assert!(folder.contains("**00:05 Speaker 2**"), "{folder}");
+    assert!(folder.contains("**00:09 Speaker**  Agreed."), "{folder}");
 }

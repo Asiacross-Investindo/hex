@@ -185,6 +185,7 @@ fn capture_failures_are_persisted_instead_of_looking_interrupted() {
         audio_removed_at_ms: None,
         transcript_language: None,
         imported: false,
+        in_person: false,
         speakers: Default::default(),
         diarizer_version: None,
         warnings: Vec::new(),
@@ -248,6 +249,7 @@ fn mid_meeting_capture_loss_proceeds_to_transcription_when_audio_was_recorded() 
         audio_removed_at_ms: None,
         transcript_language: None,
         imported: false,
+        in_person: false,
         speakers: Default::default(),
         diarizer_version: None,
         warnings: Vec::new(),
@@ -1118,6 +1120,7 @@ fn retention_manifest(
         audio_removed_at_ms: None,
         transcript_language: None,
         imported: false,
+        in_person: false,
         speakers: Default::default(),
         diarizer_version: None,
         warnings: Vec::new(),
@@ -1129,7 +1132,7 @@ fn imported_meetings_keep_their_flag_and_older_manifests_read_as_recorded() {
     let mut manifest = retention_manifest("imported", MeetingStatus::Complete, 1, Some(2));
     let recorded = serde_json::to_value(&manifest).unwrap();
     assert!(
-        recorded.get("imported").is_none(),
+        recorded.get("imported").is_none() && recorded.get("in_person").is_none(),
         "recorded meetings stay unchanged"
     );
 
@@ -1140,7 +1143,7 @@ fn imported_meetings_keep_their_flag_and_older_manifests_read_as_recorded() {
     assert!(decoded.imported);
 
     let older: MeetingManifest = serde_json::from_value(recorded).unwrap();
-    assert!(!older.imported);
+    assert!(!older.imported && !older.in_person);
 }
 
 #[test]
