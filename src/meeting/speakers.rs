@@ -705,6 +705,11 @@ impl<'a> Labels<'a> {
         Label::of(source, None, self.tracks)
     }
 
+    /// Whether one microphone heard everyone, so that no line is `You`.
+    pub(super) fn in_one_room(self) -> bool {
+        self.tracks == Tracks::InPerson
+    }
+
     /// Every label a reader of this meeting can meet: the tracks' nobody
     /// named, then each named or voice-separated speaker.
     pub fn everyone(self) -> impl Iterator<Item = &'a str> {

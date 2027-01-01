@@ -26,7 +26,7 @@ Start with the document for your task.
 - [`opencode-compatibility.md`](opencode-compatibility.md): OpenCode loopback service discovery (including Windows WSL) and HTTP generation contract.
 - [`specs/local-transcription-service.md`](specs/local-transcription-service.md): embedded local transcription service protocol and host lifecycle guarantees.
 - [`specs/hex-words.md`](specs/hex-words.md): cross-platform `.hexwords` v1 vocabulary and word-replacement file spec.
-- [`specs/meeting-speakers.md`](specs/meeting-speakers.md): naming speakers (built, in Labs) and separating speakers in in-person meetings (approved, not built).
+- [`specs/meeting-speakers.md`](specs/meeting-speakers.md): naming speakers (built, in Labs) and separating speakers in in-person meetings (built, an experimental lab).
 - [`perf.md`](perf.md): strobe benchmark harness and isolated desktop benchmark cases.
 - [`downloads.md`](downloads.md): `src/net` TLS, proxy resolution, resumable downloads, and public download URLs.
 - [`releasing.md`](releasing.md): Release and Deploy workflows, security boundary (`.github/release/`), channels, and legacy feeds.

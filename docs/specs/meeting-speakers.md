@@ -1,7 +1,8 @@
 # Spec: In-person speakers and speaker names — V1
 
 **Status:** Approved 2027-01-01. Stage 1 is built, behind Labs › Name speakers. Stage 2 is
-being built; its accuracy gate was waived on 2027-01-01 (see Stage 0).
+built, behind Labs › In-person speakers, with its accuracy gate waived (see Stage 0). It has
+not been tried on a real in-person meeting.
 
 **Related issues:** #1137 (several people on one microphone), #4426 (name numbered
 speakers), #4330 (merge two speakers), #4332 (rename from the command line).
