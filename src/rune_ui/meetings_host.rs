@@ -339,7 +339,7 @@ fn pane_meeting_with(
         microphone_warning: manifest.microphone.warning,
         transcript: content.transcript,
         names: content.names,
-        imported: manifest.imported,
+        tracks: manifest.tracks(),
         // Sections come from the transcript lines, not the merged turns, as
         // the menu bar and `hex meetings show --chapter` read them.
         kept_for: (!meeting.status.is_active())
@@ -420,7 +420,7 @@ pub(crate) fn meeting_edit_failed(ui: &mut Ui, error: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meeting::{MeetingSource, TranscriptEntry, TranscriptEntryKey};
+    use crate::meeting::{MeetingSource, Tracks, TranscriptEntry, TranscriptEntryKey};
 
     /// Each displayed turn carries exactly the published lines under it, in
     /// transcript order, however the speakers interleave.
@@ -473,7 +473,7 @@ mod tests {
         let turns = turns(&entries, crate::meeting::Labels::by_track(&speakers));
         let shown = turns
             .iter()
-            .map(|turn| (turn.speaker(false).into_owned(), turn.entries.len()))
+            .map(|turn| (turn.speaker(Tracks::Call).into_owned(), turn.entries.len()))
             .collect::<Vec<_>>();
         assert_eq!(
             shown,
@@ -481,6 +481,23 @@ mod tests {
         );
         assert_eq!(turns[0].name, Some(name));
         assert_eq!(turns[1].name, None);
+    }
+
+    #[test]
+    fn a_meeting_in_one_room_shows_its_voices_and_never_you() {
+        let call = crate::meeting::speaker_names::tests::Call::in_person("room-pane");
+        let meeting = crate::meeting::query::Library::new(&call.base)
+            .meeting(&call.id())
+            .unwrap();
+        let pane = pane_meeting(&meeting, &call.base, crate::desktop::events::now_ms());
+        let Transcript::Loaded { turns, .. } = &pane.transcript else {
+            panic!("the meeting has a transcript");
+        };
+        let said = turns.iter().map(|turn| turn.speaker(pane.tracks));
+        assert_eq!(
+            said.collect::<Vec<_>>(),
+            ["Speaker 1", "Speaker 2", "Speaker", "Speaker"]
+        );
     }
 
     #[test]
@@ -497,7 +514,7 @@ mod tests {
             .iter()
             .map(|turn| {
                 (
-                    turn.speaker(false).into_owned(),
+                    turn.speaker(Tracks::Call).into_owned(),
                     turn.mine,
                     turn.entries.len(),
                 )

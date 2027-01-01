@@ -140,6 +140,7 @@ pub(crate) fn import(request: &ImportRequest) -> Result<MeetingManifest> {
             audio_removed_at_ms: None,
             transcript_language: None,
             imported: true,
+            in_person: false,
             speakers: Default::default(),
             diarizer_version: None,
             warnings: Vec::new(),

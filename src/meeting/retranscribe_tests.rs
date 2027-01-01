@@ -306,6 +306,28 @@ fn a_new_transcript_has_no_typed_names_and_restoring_the_old_one_brings_them_bac
 }
 
 #[test]
+fn whether_it_was_in_person_belongs_to_each_transcript() {
+    let id = "1790000000290-3009";
+    let (root, mut manifest) = named_meeting("in-person", id);
+    let directory = root.join(id);
+    let in_person = || read_manifest(&directory).unwrap().in_person;
+    let markdown = || fs::read_to_string(directory.join("transcript.md")).unwrap();
+    let incoming = TranscriptState {
+        in_person: true,
+        ..TranscriptState::default()
+    };
+    let heard = heard_again(&lines(&directory));
+    swap(&directory, &mut manifest, &heard, incoming).unwrap();
+    assert!(in_person() && !markdown().contains(" You**"));
+
+    restore_in(&directory, &mut manifest).unwrap();
+    assert!(!in_person() && markdown().contains(" Ben**"));
+    restore_in(&directory, &mut manifest).unwrap();
+    assert!(in_person());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_cancelled_or_failed_run_leaves_the_names_alone() {
     let id = "1790000000280-3008";
     let (root, mut manifest) = named_meeting("names-kept", id);

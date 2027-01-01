@@ -98,7 +98,7 @@ impl MeetingsPane {
             transcript: Transcript::loaded(Vec::new()),
             names: None,
             chapters: Vec::new().into(),
-            imported: false,
+            tracks: crate::meeting::Tracks::Call,
             kept_for: Some("7 days"),
         };
         // Clock times as real Hex shows them in the scene's language.
@@ -259,7 +259,7 @@ impl MeetingsPane {
         if let Some(notes) = pane.meetings.iter_mut().find(|m| m.id == "preview-notes") {
             notes.title = "Arcade launch plan: One login, Gravity well, Build screen".into();
             let turns = notes.turns().to_vec();
-            let imported = notes.imported;
+            let tracks = notes.tracks;
             notes.chapters = chapters
                 .iter()
                 .enumerate()
@@ -279,7 +279,7 @@ impl MeetingsPane {
                         start_ms,
                         markdown: format!(
                             "## {title}\n\n{summary}\n\n{}",
-                            transcript_markdown(&inside, imported)
+                            transcript_markdown(&inside, tracks)
                         )
                         .trim_end()
                         .into(),

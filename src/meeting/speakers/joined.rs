@@ -11,7 +11,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use super::{Labels, SpeakerId, Speakers};
+use super::{Labels, SpeakerId, Speakers, Tracks};
 use crate::meeting::TranscriptEntry;
 
 /// The table and lines every output is written from. They are the saved ones
@@ -57,8 +57,8 @@ impl<'a> ReaderView<'a> {
         }
     }
 
-    pub fn labels(&self, imported: bool) -> Labels<'_> {
-        Labels::of_recording(&self.speakers, imported)
+    pub fn labels(&self, tracks: Tracks) -> Labels<'_> {
+        Labels::new(&self.speakers, tracks)
     }
 }
 
@@ -121,7 +121,7 @@ mod tests {
     /// Everyone listed, and who said each turn.
     fn read(speakers: &Speakers, entries: &[TranscriptEntry]) -> (Vec<String>, Vec<String>) {
         let view = ReaderView::of(speakers, entries);
-        let labels = view.labels(false);
+        let labels = view.labels(Tracks::Call);
         let turns = coalesce_transcript(view.entries.iter().cloned());
         (
             labels.everyone().skip(2).map(str::to_owned).collect(),
@@ -158,13 +158,13 @@ mod tests {
         let mut speakers = Speakers::default();
         speakers.name_track(Microphone, name("Ana"), &lines);
         let view = ReaderView::of(&speakers, &lines);
-        let labels = view.labels(false);
+        let labels = view.labels(Tracks::Call);
         assert_eq!(labels.everyone().collect::<Vec<_>>(), ["Them", "Ana"]);
         assert_eq!(labels.of(&view.entries[0]).as_str(), "Ana");
         assert_eq!(labels.of(&view.entries[1]).as_str(), "Them");
         speakers.name_track(System, name("Ben"), &lines);
         let view = ReaderView::of(&speakers, &lines);
-        let labels = view.labels(false);
+        let labels = view.labels(Tracks::Call);
         assert_eq!(labels.everyone().collect::<Vec<_>>(), ["Ana", "Ben"]);
         assert_eq!(labels.of(&view.entries[1]).as_str(), "Ben");
     }
@@ -181,7 +181,7 @@ mod tests {
         speakers.rename(&one, name("Ana"));
         speakers.name_track(MeetingSource::Microphone, name("Ana"), &lines);
         let view = ReaderView::of(&speakers, &lines);
-        let labels = view.labels(false);
+        let labels = view.labels(Tracks::Call);
         let everyone = labels.everyone().collect::<Vec<_>>();
         assert_eq!(everyone, ["Them", "Ana", "Speaker 2", "Alex", "Alex"]);
         let said = view.entries.iter().map(|line| labels.of(line).to_string());

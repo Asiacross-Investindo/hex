@@ -2,7 +2,7 @@
 //! chapters, the live or final transcript as turns, and the ⋯ menu.
 
 use super::*;
-use crate::meeting::{Label, MeetingSource, Tracks};
+use crate::meeting::{Label, MeetingSource};
 
 /// The meta line's source icon, a step under the 16 pt list icons.
 const SOURCE_ICON: f32 = 14.0;
@@ -488,7 +488,7 @@ pub(super) fn transcript(
     let listening = meeting.status == Status::Recording && !stop_pending;
     let turn_count = turns.len();
     let row_count = turn_count + usize::from(listening);
-    let imported = meeting.imported;
+    let tracks = meeting.tracks;
     let turns = std::sync::Arc::clone(turns);
     let key_turns = std::sync::Arc::clone(&turns);
     col()
@@ -522,16 +522,16 @@ pub(super) fn transcript(
                         p,
                         index,
                         turn,
-                        imported,
+                        tracks,
                         ui.meetings.selection.contains(turn),
                     )
                 } else if turn.pause_before_ms.is_some() {
                     col()
                         .key(format!("turn-row{index}"))
                         .gap(16.0)
-                        .children(turn_line(p, index, turn, imported))
+                        .children(turn_line(p, index, turn, tracks))
                 } else {
-                    turn_line(p, index, turn, imported)
+                    turn_line(p, index, turn, tracks)
                         .pop()
                         .unwrap_or_else(rune::el)
                 }
@@ -554,23 +554,18 @@ pub(super) fn body_heading(p: Paint, key: &str, label: &str) -> El {
 
 impl Turn {
     /// What the turn is called, by the rule every transcript reader shares.
-    pub(super) fn label(&self, imported: bool) -> Label<'_> {
+    pub(super) fn label(&self, tracks: Tracks) -> Label<'_> {
         let source = if self.mine {
             MeetingSource::Microphone
         } else {
             MeetingSource::System
         };
-        let tracks = if imported {
-            Tracks::Imported
-        } else {
-            Tracks::Call
-        };
         Label::of_speaker(source, self.name.as_ref(), self.voice.as_ref(), tracks)
     }
 
     /// The label in the interface's language.
-    pub(in crate::rune_ui) fn speaker(&self, imported: bool) -> std::borrow::Cow<'_, str> {
-        label_text(self.label(imported))
+    pub(in crate::rune_ui) fn speaker(&self, tracks: Tracks) -> std::borrow::Cow<'_, str> {
+        label_text(self.label(tracks))
     }
 }
 
@@ -589,8 +584,8 @@ pub(super) fn label_text(label: Label<'_>) -> std::borrow::Cow<'_, str> {
 }
 
 /// One turn of a transcript: the pause before it, if any, then the speaker,
-/// the time, and the words. An imported meeting has one track: Speaker.
-pub(super) fn turn_line(p: Paint, index: usize, turn: &Turn, imported: bool) -> Vec<El> {
+/// the time, and the words.
+pub(super) fn turn_line(p: Paint, index: usize, turn: &Turn, tracks: Tracks) -> Vec<El> {
     let mut els = Vec::new();
     if let Some(pause) = turn.pause_before_ms {
         els.push(
@@ -609,7 +604,7 @@ pub(super) fn turn_line(p: Paint, index: usize, turn: &Turn, imported: bool) -> 
                     .key("speaker")
                     .gap(8.0)
                     .child(
-                        text(turn.speaker(imported).into_owned())
+                        text(turn.speaker(tracks).into_owned())
                             .key("name")
                             .font(p.k.ty.small_medium)
                             .color(p.muted()),

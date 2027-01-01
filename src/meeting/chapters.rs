@@ -116,7 +116,7 @@ pub fn section_for_id(id: &str, index: usize) -> Result<String> {
     Ok(section_markdown(
         chapter,
         &chapter_entries(&view.entries, &manifest.chapters, index),
-        view.labels(manifest.imported),
+        view.labels(manifest.tracks()),
     ))
 }
 

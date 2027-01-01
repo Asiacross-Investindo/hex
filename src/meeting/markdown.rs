@@ -40,7 +40,7 @@ pub fn transcript_markdown_with(entries: &[TranscriptEntry], labels: Labels<'_>)
 /// speaker-turn Markdown under the meeting's own labels.
 pub fn transcript_markdown(manifest: &MeetingManifest, entries: &[TranscriptEntry]) -> String {
     let view = ReaderView::of(&manifest.speakers, entries);
-    transcript_markdown_with(&view.entries, view.labels(manifest.imported))
+    transcript_markdown_with(&view.entries, view.labels(manifest.tracks()))
 }
 
 /// Speaker-turn Markdown for a live, in-progress recording (always two-track
@@ -78,7 +78,7 @@ pub(super) fn folder_line(labels: Labels<'_>, entry: &TranscriptEntry) -> String
 /// The meeting folder's own `transcript.md`.
 pub(super) fn folder_transcript(manifest: &MeetingManifest, entries: &[TranscriptEntry]) -> String {
     let view = ReaderView::of(&manifest.speakers, entries);
-    let labels = Labels::by_track(&view.speakers);
+    let labels = view.labels(manifest.plain_tracks());
     let mut markdown = format!("# {}\n\n", display_title(manifest));
     for entry in view.entries.iter() {
         markdown.push_str(&folder_line(labels, entry));

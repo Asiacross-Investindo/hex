@@ -983,7 +983,7 @@ fn summarize_with(
     let view = super::speakers::ReaderView::of(&manifest.speakers, &entries);
     let result = summarize_with_calendar(
         &view.entries,
-        Labels::by_track(&view.speakers),
+        view.labels(manifest.plain_tracks()),
         manifest.calendar.as_ref(),
         &terms,
         excerpt_budget(generator::context_tokens(), FINAL_EXCERPT_CHARS),

@@ -107,3 +107,38 @@ fn json_lists_a_joined_speaker_once_and_points_each_line_at_a_listed_one() {
     let found = json(&["search", "migration", "--json"]);
     assert_eq!(found["hits"][0]["speaker"], "Ana Ruiz");
 }
+
+#[test]
+fn no_output_credits_a_line_in_the_room_to_the_user_or_to_someone_remote() {
+    let call = Call::in_person("room-outputs");
+    let id = call.id();
+    let show = |format: &[&str]| hex(&call, &[&["show", &id], format].concat());
+    let [folder, exported] = call.files();
+    for (output, sure, unsure) in [
+        (show(&[]), "**Speaker 2** · 00:05", "**Speaker** · 00:09"),
+        (exported, "**Speaker 2** · 00:05", "**Speaker** · 00:09"),
+        (folder, "**00:05 Speaker 2**", "**00:09 Speaker**"),
+        (show(&["--srt"]), "\nSpeaker 2: The", "\nSpeaker: Agreed."),
+        (show(&["--vtt"]), "<v Speaker 2>The", "<v Speaker>Agreed."),
+    ] {
+        assert!(output.contains(sure) && output.contains(unsure), "{output}");
+        assert!(
+            !output.contains("You") && !output.contains("Them"),
+            "{output}"
+        );
+    }
+    let listed = hex(&call, &["list"]);
+    let participants = "participants: Speaker, Speaker 1, Speaker 2";
+    assert!(listed.contains(participants), "{listed}");
+
+    // A line with no `speaker` is someone in the room, which `source` alone
+    // doesn't say.
+    let json: serde_json::Value = serde_json::from_str(&show(&["--json"])).unwrap();
+    assert_eq!(json["meeting"]["in_person"], true);
+    assert_eq!(json["entries"][1]["speaker"], "s2");
+    assert_eq!(json["entries"][1]["source"], "microphone");
+    assert_eq!(json["entries"][2].get("speaker"), None);
+    let online = Call::named("online-json");
+    let online = hex(&online, &["show", &online.id(), "--json"]);
+    assert!(!online.contains("in_person"), "{online}");
+}

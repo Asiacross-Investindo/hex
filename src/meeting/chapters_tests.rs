@@ -592,7 +592,10 @@ fn a_section_holds_its_chapters_turns_as_markdown() {
         section_markdown(
             &chapters[1],
             &chapter_entries(&entries, &chapters, 1),
-            Labels::imported(&crate::meeting::Speakers::default())
+            Labels::new(
+                &crate::meeting::Speakers::default(),
+                crate::meeting::Tracks::Imported
+            )
         ),
         "## Motion lint\n\n**Speaker** · 03:20\nNow the lint rules.\n\n**Speaker** · 03:50\nThey flag snaps."
     );
