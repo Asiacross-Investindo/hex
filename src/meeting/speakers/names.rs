@@ -46,6 +46,7 @@ impl Named {
             voice,
             from,
             key,
+            earlier,
         } in self.speakers.0
         {
             // Two people of one name each keep an id of their own.
@@ -71,6 +72,7 @@ impl Named {
                         known.0[index].voice.clone_from(&voice);
                     }
                     known.0[index].from = from;
+                    known.0[index].earlier.clone_from(&earlier);
                     kept
                 }
                 None => {
@@ -101,6 +103,7 @@ impl Named {
                 id: kept,
                 name,
                 from,
+                earlier,
             });
         }
         let kept = |id: SpeakerId| {

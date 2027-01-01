@@ -60,6 +60,7 @@ mod registry;
 mod resolve;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod slack;
+mod typed;
 mod voiceprints;
 mod watch;
 
@@ -289,6 +290,8 @@ pub struct Speaker {
     pub(super) id: SpeakerId,
     pub(super) name: Option<SpeakerName>,
     pub(super) from: NameSource,
+    /// What a typed `name` covers, when that was a name too.
+    earlier: Option<typed::Earlier>,
 }
 
 impl Speaker {
@@ -306,7 +309,10 @@ impl Speaker {
 impl Serialize for Speaker {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let fields = 3 + usize::from(self.key.is_some()) + usize::from(self.voice.is_some());
+        let fields = 3
+            + usize::from(self.key.is_some())
+            + usize::from(self.voice.is_some())
+            + usize::from(self.earlier.is_some());
         let mut out = serializer.serialize_struct("Speaker", fields)?;
         if let Some(ref key) = self.key {
             out.serialize_field("key", key)?;
@@ -317,6 +323,9 @@ impl Serialize for Speaker {
             out.serialize_field("voice", &voice.number())?;
         }
         out.serialize_field("from", &self.from)?;
+        if let Some(ref earlier) = self.earlier {
+            out.serialize_field("earlier", earlier)?;
+        }
         out.end()
     }
 }
@@ -352,6 +361,7 @@ impl Speakers {
             id: id.clone(),
             name: Some(name),
             from,
+            earlier: None,
         });
         id
     }
@@ -366,6 +376,7 @@ impl Speakers {
             id: id.clone(),
             name: None,
             from: NameSource::Voice,
+            earlier: None,
         });
         id
     }
@@ -384,6 +395,7 @@ impl Speakers {
             id: chosen.clone(),
             name: None,
             from: NameSource::Voice,
+            earlier: None,
         });
         chosen
     }
@@ -422,6 +434,8 @@ impl From<Vec<serde_json::Value>> for Speakers {
             #[serde(default)]
             name: Option<String>,
             from: NameSource,
+            #[serde(default)]
+            earlier: Option<serde_json::Value>,
         }
         let mut speakers = Self::default();
         for row in saved {
@@ -480,6 +494,7 @@ impl From<Vec<serde_json::Value>> for Speakers {
                 id,
                 name,
                 from: row.from,
+                earlier: typed::Earlier::saved(row.earlier, row.from),
             });
         }
         speakers
