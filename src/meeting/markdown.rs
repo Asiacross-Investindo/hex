@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::transcript::LocalTime;
 use super::{
     Chapter, Label, Labels, MeetingManifest, TranscriptEntry, coalesce_transcript, display_title,
@@ -71,6 +73,55 @@ pub(super) fn folder_line(labels: Labels<'_>, entry: &TranscriptEntry) -> String
     )
 }
 
+/// The meeting folder's own `transcript.md`.
+pub(super) fn folder_transcript(manifest: &MeetingManifest, entries: &[TranscriptEntry]) -> String {
+    let labels = Labels::by_track(&manifest.speakers);
+    let mut markdown = format!("# {}\n\n", display_title(manifest));
+    for entry in entries {
+        markdown.push_str(&folder_line(labels, entry));
+        markdown.push('\n');
+    }
+    markdown
+}
+
+/// Replaces `transcript.md` alone, for a change that leaves the lines as
+/// they are.
+pub(super) fn write_folder_transcript(
+    directory: &Path,
+    manifest: &MeetingManifest,
+    entries: &[TranscriptEntry],
+) -> std::io::Result<()> {
+    crate::durable::write_private(
+        &directory.join("transcript.md"),
+        folder_transcript(manifest, entries).as_bytes(),
+    )
+}
+
+/// Opens the exported document's transcript, the last of its sections.
+const TRANSCRIPT_HEADING: &str = "\n## Transcript\n\n";
+
+/// The exported document's transcript, heading included.
+pub(super) fn transcript_section(
+    manifest: &MeetingManifest,
+    entries: &[TranscriptEntry],
+) -> String {
+    let body = transcript_markdown(manifest, entries);
+    if body.is_empty() {
+        format!("{TRANSCRIPT_HEADING}_No speech was transcribed._\n")
+    } else {
+        format!("{TRANSCRIPT_HEADING}{body}\n\n")
+    }
+}
+
+/// `document`, as Hex exported it, with its transcript replaced. What comes
+/// before the transcript (title, tags, details, summary) stays as it is.
+pub(super) fn replace_transcript_section(document: &str, section: &str) -> String {
+    let before = document
+        .split_once(TRANSCRIPT_HEADING)
+        .map_or(document, |(before, _)| before);
+    format!("{before}{section}")
+}
+
 /// The full exported Markdown document for a meeting: title, metadata, and
 /// `## Transcript` with coalesced speaker turns, under YAML frontmatter with
 /// its tags while Labs › Meeting tags is on.
@@ -102,14 +153,7 @@ pub(super) fn render_document(manifest: &MeetingManifest, entries: &[TranscriptE
             markdown.push_str(&format!("- **Attendees:** {}\n", attendees.join(", ")));
         }
     }
-    markdown.push_str("\n## Transcript\n\n");
-    let body = transcript_markdown(manifest, entries);
-    if body.is_empty() {
-        markdown.push_str("_No speech was transcribed._\n");
-    } else {
-        markdown.push_str(&body);
-        markdown.push_str("\n\n");
-    }
+    markdown.push_str(&transcript_section(manifest, entries));
     super::tags::with_frontmatter(markdown, manifest)
 }
 

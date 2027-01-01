@@ -1,0 +1,234 @@
+use std::fs;
+use std::path::PathBuf;
+
+use super::*;
+use crate::meeting::{
+    self, ActiveMeeting, NameSource, VoiceCluster, file_sha256, markdown, notes, read_manifest,
+};
+
+fn name(shown: &str) -> Option<SpeakerName> {
+    SpeakerName::parse(shown)
+}
+
+/// A finished call in its own folder: voice 1, voice 2 and a call-app name.
+struct Call {
+    base: PathBuf,
+    directory: PathBuf,
+    export: PathBuf,
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+impl Call {
+    fn new(test: &str) -> Self {
+        let id = format!("names-{test}-{}", std::process::id());
+        let base = std::env::temp_dir().join(format!("hex-{id}"));
+        let directory = base.join(&id);
+        fs::create_dir_all(&directory).unwrap();
+        let mut manifest: MeetingManifest = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/meetings/1790000000000-1001/manifest.json"
+        ))
+        .unwrap();
+        manifest.id = id;
+        let table = &mut manifest.speakers;
+        let one = table.add_voice(VoiceCluster::numbered(1).unwrap());
+        let two = table.add_voice(VoiceCluster::numbered(2).unwrap());
+        let shown = table.add(name("Priya's iPhone").unwrap(), NameSource::CallApp);
+        let said = |speaker: Option<&SpeakerId>, second: u64, text: &str| {
+            let source = match speaker {
+                Some(_) => MeetingSource::System,
+                None => MeetingSource::Microphone,
+            };
+            let mut line = TranscriptEntry::new(source, second * 1_000, second * 1_000 + 900, text);
+            line.speaker = speaker.cloned();
+            line
+        };
+        let entries = [
+            said(None, 1, "Shall we start?"),
+            said(Some(&one), 5, "Yes."),
+            said(Some(&one), 9, "I finished the migration on Friday."),
+            said(Some(&two), 20, "Great."),
+            said(Some(&shown), 30, "Hello."),
+        ];
+        meeting::publish_transcript_files(&directory, &manifest, &entries).unwrap();
+        let export = base.join("Meeting.md");
+        let document = notes::apply_notes(
+            &markdown::render_document(&manifest, &entries),
+            "",
+            "",
+            &notes::render_notes_block(manifest.notes.as_ref().unwrap()),
+        );
+        fs::write(
+            &export,
+            meeting::tags::apply_frontmatter(&document, &["Plan".into()]),
+        )
+        .unwrap();
+        manifest.export_path = Some(export.clone());
+        manifest.export_sha256 = file_sha256(&export);
+        write_manifest(&directory, &manifest).unwrap();
+        Self {
+            base,
+            directory,
+            export,
+        }
+    }
+
+    fn manifest(&self) -> MeetingManifest {
+        read_manifest(&self.directory).unwrap()
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        let entries = notes::summary_entries(&self.directory).unwrap();
+        Snapshot::new(&self.manifest().speakers, &entries).unwrap()
+    }
+
+    fn save(&self, names: [Option<&str>; 3]) -> Result<Export, NotSaved> {
+        self.snapshot()
+            .save_in(&self.directory, &names.map(|shown| shown.and_then(name)))
+    }
+
+    fn read(&self, file: &str) -> String {
+        fs::read_to_string(self.directory.join(file)).unwrap()
+    }
+
+    fn exported(&self) -> String {
+        fs::read_to_string(&self.export).unwrap()
+    }
+}
+
+#[test]
+fn a_snapshot_lists_who_spoke_with_their_label_typed_name_and_longest_line() {
+    let call = Call::new("lists");
+    let listed = |call: &Call| {
+        call.snapshot()
+            .speakers
+            .into_iter()
+            .map(|who| (who.label, who.typed, who.sample.start_ms, who.sample.text))
+            .collect::<Vec<_>>()
+    };
+    let migration = "I finished the migration on Friday.";
+    let mut expected = vec![
+        ("Speaker 1".to_owned(), None, 9_000, migration.to_owned()),
+        ("Speaker 2".to_owned(), None, 20_000, "Great.".to_owned()),
+        (
+            "Priya's iPhone".to_owned(),
+            None,
+            30_000,
+            "Hello.".to_owned(),
+        ),
+    ];
+    assert_eq!(listed(&call), expected);
+    call.save([Some("Ana"), None, Some("Priya")]).unwrap();
+    expected[0].1 = name("Ana");
+    expected[2].1 = name("Priya");
+    assert_eq!(listed(&call), expected);
+
+    // Someone in the table whose lines were all deleted isn't offered.
+    let mut entries = notes::summary_entries(&call.directory).unwrap();
+    entries.retain(|entry| entry.source == MeetingSource::Microphone);
+    assert_eq!(Snapshot::new(&call.manifest().speakers, &entries), None);
+}
+
+#[test]
+fn saving_changes_the_table_the_folders_transcript_and_the_export_but_no_lines() {
+    let call = Call::new("saves");
+    let (lines, exported) = (call.read("transcript.ndjson"), call.exported());
+    let before = call.manifest();
+    assert_eq!(
+        call.save([Some("Ana"), None, Some("Priya")]).unwrap(),
+        Export::Current
+    );
+
+    assert_eq!(call.read("transcript.ndjson"), lines);
+    let folder = call.read("transcript.md");
+    assert!(folder.contains("**00:05 Ana**  Yes."), "{folder}");
+    assert!(folder.contains("**00:20 Speaker 2**  Great."), "{folder}");
+    // Everything but the labels stays: title, tags, details and summary.
+    assert!(exported.starts_with("---\ntags:\n  - \"Plan\"\n---\n"));
+    assert!(exported.contains(notes::NOTES_START));
+    assert_eq!(
+        call.exported(),
+        exported
+            .replace("Speaker 1", "Ana")
+            .replace("Priya's iPhone", "Priya")
+    );
+    let saved = call.manifest();
+    assert_eq!(saved.export_sha256, file_sha256(&call.export));
+    assert_eq!(saved.notes, before.notes);
+
+    // Clearing every name brings back the files as they were.
+    assert_eq!(call.save([None; 3]).unwrap(), Export::Current);
+    assert_eq!(call.exported(), exported);
+    assert_eq!(call.manifest().speakers, before.speakers);
+}
+
+#[test]
+fn an_export_the_user_edited_or_removed_is_left_alone_and_said_so() {
+    let call = Call::new("export");
+    fs::write(&call.export, "My own notes").unwrap();
+    assert_eq!(
+        call.save([Some("Ana"), None, None]).unwrap(),
+        Export::LeftAlone
+    );
+    assert_eq!(call.exported(), "My own notes");
+    fs::remove_file(&call.export).unwrap();
+    assert_eq!(
+        call.save([Some("Ben"), None, None]).unwrap(),
+        Export::LeftAlone
+    );
+    assert!(!call.export.exists());
+    // The names are saved either way.
+    assert!(call.read("transcript.md").contains("Ben"));
+    assert_eq!(call.manifest().export_error, None);
+}
+
+#[test]
+fn saving_is_refused_while_the_meeting_is_busy() {
+    let call = Call::new("busy");
+    let untouched = call.read("manifest.json");
+    let refused = || {
+        assert!(matches!(
+            call.save([Some("Ana"), None, None]),
+            Err(NotSaved::Busy)
+        ));
+    };
+    // Notes, a rename, a line deletion or a new transcription holds this.
+    let claim = MeetingWrite::claim(&call.directory).unwrap();
+    refused();
+    drop(claim);
+    let recording = ActiveMeeting::acquire(&call.directory).unwrap();
+    refused();
+    drop(recording);
+    let pending = call.directory.join(FINAL_PENDING_FILE);
+    fs::write(&pending, "").unwrap();
+    refused();
+    fs::remove_file(&pending).unwrap();
+    assert_eq!(call.read("manifest.json"), untouched);
+    call.save([Some("Ana"), None, None]).unwrap();
+}
+
+#[test]
+fn saving_is_refused_once_the_transcript_or_its_names_changed() {
+    let call = Call::new("changed");
+    let stale = call.snapshot();
+    let refused = |snapshot: &Snapshot| {
+        matches!(
+            snapshot.save_in(&call.directory, &[None, None, None]),
+            Err(NotSaved::Changed)
+        )
+    };
+    call.save([Some("Ana"), None, None]).unwrap();
+    assert!(refused(&stale), "renamed elsewhere");
+
+    let stale = call.snapshot();
+    let mut entries = notes::summary_entries(&call.directory).unwrap();
+    entries[0].text = "Shall we begin?".into();
+    meeting::publish_transcript_files(&call.directory, &call.manifest(), &entries).unwrap();
+    let untouched = call.read("manifest.json");
+    assert!(refused(&stale), "another transcript");
+    assert_eq!(call.read("manifest.json"), untouched);
+}
