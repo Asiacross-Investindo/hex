@@ -17,7 +17,7 @@ fn save_waits_for_a_new_name_and_for_every_name_to_be_usable() {
     editor.fields[2] = TextEdit::new("  ");
     assert_eq!(
         editor.to_save(),
-        Some(vec![SpeakerName::parse("Dax"), None, None])
+        Some(vec![SpeakerName::parse("Dax"), None, None, None])
     );
     editor.fields[0] = TextEdit::default();
     assert!(editor.to_save().is_none(), "nothing is new");

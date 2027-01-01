@@ -85,12 +85,15 @@ impl Call {
 
     fn snapshot(&self) -> Snapshot {
         let entries = notes::summary_entries(&self.directory).unwrap();
-        Snapshot::new(&self.manifest().speakers, &entries).unwrap()
+        let manifest = self.manifest();
+        Snapshot::of(&manifest, &manifest.speakers, &entries).unwrap()
     }
 
+    /// Names the three speakers, and leaves `You`.
     fn save(&self, names: [Option<&str>; 3]) -> Result<Export, NotSaved> {
+        let [one, two, shown] = names.map(|shown| shown.and_then(name));
         self.snapshot()
-            .save_in(&self.directory, &names.map(|shown| shown.and_then(name)))
+            .save_in(&self.directory, &[one, two, shown, None])
     }
 
     fn read(&self, file: &str) -> String {
@@ -125,6 +128,7 @@ fn a_snapshot_lists_who_spoke_with_their_label_typed_name_and_longest_line() {
             30_000,
             "Hello.".to_owned(),
         ),
+        ("You".to_owned(), None, 1_000, "Shall we start?".to_owned()),
     ];
     assert_eq!(listed(&call), expected);
     call.save([Some("Ana"), None, Some("Priya")]).unwrap();
@@ -134,8 +138,12 @@ fn a_snapshot_lists_who_spoke_with_their_label_typed_name_and_longest_line() {
 
     // Someone in the table whose lines were all deleted isn't offered.
     let mut entries = notes::summary_entries(&call.directory).unwrap();
-    entries.retain(|entry| entry.source == MeetingSource::Microphone);
-    assert_eq!(Snapshot::new(&call.manifest().speakers, &entries), None);
+    entries.retain(|entry| entry.start_ms != 20_000);
+    let heard = Snapshot::new(&call.manifest().speakers, &entries, true).unwrap();
+    assert_eq!(heard.speakers.len(), 3);
+    entries.clear();
+    let table = call.manifest().speakers;
+    assert_eq!(Snapshot::new(&table, &entries, true), None);
 }
 
 #[test]
@@ -222,7 +230,7 @@ fn saving_is_refused_once_the_transcript_or_its_names_changed() {
     let stale = call.snapshot();
     let refused = |snapshot: &Snapshot| {
         matches!(
-            snapshot.save_in(&call.directory, &[None, None, None]),
+            snapshot.save_in(&call.directory, &[None, None, None, None]),
             Err(NotSaved::Changed)
         )
     };
@@ -259,11 +267,51 @@ fn one_name_for_two_speakers_reads_as_one_everywhere_and_both_can_still_be_named
     // Each is still its own row to name, and the pane's snapshot still saves.
     let names = meeting.nameable().unwrap();
     assert_eq!(names, call.snapshot());
-    assert_eq!(names.speakers.len(), 3);
+    assert_eq!(names.speakers.len(), 4);
     names
-        .save_in(&call.directory, &[name("Priya"), None, name("Ben")])
+        .save_in(&call.directory, &[name("Priya"), None, name("Ben"), None])
         .unwrap();
     let everyone = read();
     let everyone = everyone.manifest.labels().everyone().collect::<Vec<_>>();
     assert_eq!(everyone, ["You", "Them", "Priya", "Speaker 2", "Ben"]);
+}
+
+#[test]
+fn you_can_be_named_and_them_only_while_nobody_was_separated() {
+    let call = Call::new("tracks");
+    let labels = |manifest: &MeetingManifest, entries: &[TranscriptEntry]| {
+        let names = Snapshot::of(manifest, &manifest.speakers, entries);
+        let speakers = names.map_or(Vec::new(), |names| names.speakers);
+        let labels = speakers.iter().map(|who| who.label().as_str().to_owned());
+        labels.collect::<Vec<_>>()
+    };
+    let mut manifest = call.manifest();
+    let entries = notes::summary_entries(&call.directory).unwrap();
+    manifest.speakers = Speakers::default();
+    assert_eq!(labels(&manifest, &entries), ["Them", "You"]);
+    manifest.imported = true;
+    assert!(labels(&manifest, &entries).is_empty(), "one track, Speaker");
+    // Only a microphone and no call app: a room, perhaps of several people.
+    (manifest.imported, manifest.app) = (false, None);
+    assert!(labels(&manifest, &entries[..1]).is_empty());
+
+    manifest = call.manifest();
+    manifest.speakers = Speakers::default();
+    write_manifest(&call.directory, &manifest).unwrap();
+    let (folder, exported) = (call.read("transcript.md"), call.exported());
+    let save = |names: [_; 2]| call.snapshot().save_in(&call.directory, &names).unwrap();
+    save([name("Ben"), name("Ana")]);
+    assert!(
+        call.read("transcript.md")
+            .contains("**00:01 Ana**  Shall we start?")
+    );
+    assert!(call.read("transcript.md").contains("**00:30 Ben**  Hello."));
+    assert!(call.exported().contains("**Ana** · 00:01"));
+    let meeting = Library::new(&call.base).meeting(&manifest.id).unwrap();
+    assert_eq!(meeting.nameable().unwrap(), call.snapshot());
+
+    save([None, None]);
+    assert_eq!(call.manifest().speakers, Speakers::default());
+    assert!(folder.contains("You") && call.read("transcript.md").contains("**00:01 You**"));
+    assert!(exported.contains("**You**") && call.exported().contains("**You** · 00:01"));
 }

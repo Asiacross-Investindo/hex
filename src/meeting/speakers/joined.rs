@@ -4,6 +4,9 @@
 //! speakers the same name says they are one, so a reader sees one speaker
 //! and their neighboring lines as one turn. Only the view joins them: both
 //! rows stay in the table, and changing one name separates them again.
+//!
+//! A name typed for a whole track, `You` or `Them`, is a row no line points
+//! at. The view points that track's unnamed lines at it.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -12,7 +15,7 @@ use super::{Labels, SpeakerId, Speakers};
 use crate::meeting::TranscriptEntry;
 
 /// The table and lines every output is written from. They are the saved ones
-/// unless a typed name joined two speakers.
+/// unless a typed name joined two speakers or named a track.
 pub(in crate::meeting) struct ReaderView<'a> {
     pub speakers: Cow<'a, Speakers>,
     pub entries: Cow<'a, [TranscriptEntry]>,
@@ -21,22 +24,35 @@ pub(in crate::meeting) struct ReaderView<'a> {
 impl<'a> ReaderView<'a> {
     pub fn of(speakers: &'a Speakers, entries: &'a [TranscriptEntry]) -> Self {
         let joined = speakers.joined();
-        if joined.is_empty() {
+        if joined.is_empty() && speakers.0.iter().all(|row| row.track.is_none()) {
             return Self {
                 speakers: Cow::Borrowed(speakers),
                 entries: Cow::Borrowed(entries),
             };
         }
-        let mut speakers = speakers.clone();
-        speakers.0.retain(|row| !joined.contains_key(&row.id));
+        let said = Labels::by_track(speakers);
         let mut entries = entries.to_vec();
         for entry in &mut entries {
+            if said.speaker(entry).is_none()
+                && let Some(row) = speakers.track_row(entry.source)
+            {
+                entry.speaker = Some(row.id.clone());
+            }
             if let Some(id) = entry.speaker.as_ref().and_then(|id| joined.get(id)) {
                 entry.speaker = Some(id.clone());
             }
         }
+        let mut people = speakers.clone();
+        people.0.retain(|row| !joined.contains_key(&row.id));
+        for row in speakers.0.iter().filter(|row| row.track.is_some()) {
+            // Whoever stands for them has the track's lines too.
+            let person = joined.get(&row.id);
+            if let Some(person) = people.0.iter_mut().find(|p| Some(&p.id) == person) {
+                person.track = person.track.or(row.track);
+            }
+        }
         Self {
-            speakers: Cow::Owned(speakers),
+            speakers: Cow::Owned(people),
             entries: Cow::Owned(entries),
         }
     }
@@ -132,6 +148,47 @@ mod tests {
         speakers.rename(&two, name("Ben"));
         let apart = ["Ana", "Ben", "Alex", "Alex"].map(str::to_owned).to_vec();
         assert_eq!(read(&speakers, &lines), (apart.clone(), apart));
+    }
+
+    #[test]
+    fn a_tracks_name_is_on_its_unnamed_lines_and_takes_its_labels_place() {
+        use MeetingSource::{Microphone, System};
+        let line = |source, start| TranscriptEntry::new(source, start, start + 900, "Hi.");
+        let lines = [line(Microphone, 0), line(System, 1_000)];
+        let mut speakers = Speakers::default();
+        speakers.name_track(Microphone, name("Ana"), &lines);
+        let view = ReaderView::of(&speakers, &lines);
+        let labels = view.labels(false);
+        assert_eq!(labels.everyone().collect::<Vec<_>>(), ["Them", "Ana"]);
+        assert_eq!(labels.of(&view.entries[0]).as_str(), "Ana");
+        assert_eq!(labels.of(&view.entries[1]).as_str(), "Them");
+        speakers.name_track(System, name("Ben"), &lines);
+        let view = ReaderView::of(&speakers, &lines);
+        let labels = view.labels(false);
+        assert_eq!(labels.everyone().collect::<Vec<_>>(), ["Ana", "Ben"]);
+        assert_eq!(labels.of(&view.entries[1]).as_str(), "Ben");
+    }
+
+    #[test]
+    fn a_track_and_a_voice_with_one_name_are_one_person_and_named_lines_keep_theirs() {
+        let (mut speakers, [one, ..], mut lines) = call();
+        lines.push(TranscriptEntry::new(
+            MeetingSource::Microphone,
+            9_000,
+            9_900,
+            "Hi.",
+        ));
+        speakers.rename(&one, name("Ana"));
+        speakers.name_track(MeetingSource::Microphone, name("Ana"), &lines);
+        let view = ReaderView::of(&speakers, &lines);
+        let labels = view.labels(false);
+        let everyone = labels.everyone().collect::<Vec<_>>();
+        assert_eq!(everyone, ["Them", "Ana", "Speaker 2", "Alex", "Alex"]);
+        let said = view.entries.iter().map(|line| labels.of(line).to_string());
+        assert_eq!(
+            said.collect::<Vec<_>>(),
+            ["Ana", "Speaker 2", "Alex", "Alex", "Ana"]
+        );
     }
 
     #[test]

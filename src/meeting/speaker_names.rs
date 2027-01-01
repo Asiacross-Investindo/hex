@@ -13,19 +13,27 @@ use super::speakers::Speaker;
 use super::write::MeetingWrite;
 use super::write::markdown::{RewriteOutcome, RewritePolicy, rewrite};
 use super::{
-    FINAL_PENDING_FILE, Label, MeetingManifest, MeetingSource, MeetingStatus, SpeakerName,
+    FINAL_PENDING_FILE, Label, Labels, MeetingManifest, MeetingSource, MeetingStatus, SpeakerName,
     Speakers, TranscriptEntry, final_transcript_exists, meeting_is_active, write_manifest,
 };
 
 /// A speaker the user can name.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Nameable {
-    /// Them, as they are without a typed name.
-    untyped: Speaker,
+    who: Who,
     /// The name the user typed earlier.
     pub typed: Option<SpeakerName>,
     /// Something they said, to tell who it is.
     pub sample: Sample,
+}
+
+/// Whom a name is for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Who {
+    /// A speaker in the table, as they are without a typed name.
+    Speaker(Speaker),
+    /// Everyone on a track: `You` or `Them`.
+    Track(MeetingSource),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,10 +75,27 @@ pub(crate) enum Export {
 }
 
 impl Snapshot {
-    /// The speakers heard in `entries`, in the table's order. `None` when
-    /// there is nobody to name.
-    pub fn new(table: &Speakers, entries: &[TranscriptEntry]) -> Option<Self> {
-        let speakers = table
+    /// The speakers of `manifest`'s meeting, whose saved table and lines are
+    /// these.
+    pub fn of(
+        manifest: &MeetingManifest,
+        table: &Speakers,
+        entries: &[TranscriptEntry],
+    ) -> Option<Self> {
+        let online = !manifest.imported
+            && (manifest.app.is_some()
+                || entries
+                    .iter()
+                    .any(|entry| entry.source == MeetingSource::System));
+        Self::new(table, entries, online)
+    }
+
+    /// The speakers heard in `entries`, in the table's order, then the tracks
+    /// that stand for one person: in an `online` meeting `You`, and `Them`
+    /// while no remote speaker was separated. A leftover `Them` means nobody
+    /// knows who. `None` when there is nobody to name.
+    pub fn new(table: &Speakers, entries: &[TranscriptEntry], online: bool) -> Option<Self> {
+        let mut speakers = table
             .0
             .iter()
             .filter_map(|speaker| {
@@ -79,12 +104,24 @@ impl Snapshot {
                         && entry.speaker.as_ref() == Some(&speaker.id)
                 });
                 Some(Nameable {
-                    untyped: speaker.untyped(),
+                    who: Who::Speaker(speaker.untyped()),
                     typed: speaker.typed_name().cloned(),
                     sample: Sample::of(said)?,
                 })
             })
             .collect::<Vec<_>>();
+        let tracks = [
+            (MeetingSource::System, online && !table.separated()),
+            (MeetingSource::Microphone, online),
+        ];
+        for (track, _) in tracks.into_iter().filter(|(_, one_person)| *one_person) {
+            let said = entries.iter().filter(|entry| entry.source == track);
+            speakers.extend(Sample::of(said).map(|sample| Nameable {
+                who: Who::Track(track),
+                typed: table.track_name(track).cloned(),
+                sample,
+            }));
+        }
         if speakers.is_empty() {
             return None;
         }
@@ -125,7 +162,14 @@ impl Snapshot {
                 }
             };
             for (speaker, name) in self.speakers.iter().zip(names) {
-                manifest.speakers.rename(&speaker.untyped.id, name.clone());
+                match &speaker.who {
+                    Who::Speaker(row) => {
+                        manifest.speakers.rename(&row.id, name.clone());
+                    }
+                    Who::Track(track) => {
+                        manifest.speakers.name_track(*track, name.clone(), &entries)
+                    }
+                }
             }
             super::markdown::write_folder_transcript(directory, manifest, &entries)?;
             // The names are saved before the export changes, so a crash here
@@ -157,7 +201,7 @@ impl Snapshot {
             return Err(NotSaved::Changed);
         }
         let entries = super::notes::summary_entries(directory).map_err(NotSaved::Failed)?;
-        if Self::new(&manifest.speakers, &entries).as_ref() != Some(self) {
+        if Self::of(manifest, &manifest.speakers, &entries).as_ref() != Some(self) {
             return Err(NotSaved::Changed);
         }
         Ok(entries)
@@ -167,7 +211,10 @@ impl Snapshot {
 impl Nameable {
     /// What the speaker is called without a typed name.
     pub fn label(&self) -> Label<'_> {
-        self.untyped.label()
+        match &self.who {
+            Who::Speaker(row) => row.label(),
+            Who::Track(track) => Labels::default().track(*track),
+        }
     }
 }
 
