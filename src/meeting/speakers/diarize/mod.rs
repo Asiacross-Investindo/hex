@@ -38,6 +38,9 @@ use seeds::{SoloFloorHold, count_candidate_windows, extract_seeds};
 /// runs so future clustering changes never silently rewrite finished meetings.
 pub(in crate::meeting) const DIARIZER_VERSION: u8 = 2;
 
+const SYSTEM_WAV: &str = "system.wav";
+const MICROPHONE_WAV: &str = "microphone.wav";
+
 /// Minimum new remote timeline before live diarization re-runs AHC (`20 s`).
 const LIVE_RECLUSTER_MS: u64 = 20_000;
 /// Minimum additional candidate seed windows triggering an earlier live AHC run.
@@ -212,7 +215,9 @@ impl LiveDiarizer {
             };
         }
 
-        let Some((embedder, mut wav)) = open_embedder_and_wav(directory, model_override) else {
+        let Some((embedder, mut wav)) =
+            open_embedder_and_wav(&directory.join(SYSTEM_WAV), model_override)
+        else {
             return Named {
                 speakers: Speakers::default(),
                 entries,
@@ -315,7 +320,73 @@ pub(in crate::meeting::speakers) fn diarize_final(
     model_override: Option<&Path>,
 ) -> (Named, FinalPass) {
     voice_cache.reset_for(directory);
-    let Some((embedder, mut wav)) = open_embedder_and_wav(directory, model_override) else {
+    diarize_wav(
+        &directory.join(SYSTEM_WAV),
+        meeting_id,
+        entries,
+        entry_words,
+        floor_holds,
+        known,
+        voice_cache,
+        carried_history,
+        model_override,
+    )
+}
+
+/// Separates the people one microphone heard in a room, on
+/// `<directory>/microphone.wav`.
+///
+/// The microphone's lines trade places with the system track's while voices
+/// are worked out. Every rule for remote speech then holds for the room, and
+/// what the computer played is what no voice is learned from. Nothing is
+/// carried over from the call's track: not its cached audio, nor its speakers.
+#[cfg_attr(not(test), expect(dead_code, reason = "the in-person lab comes next"))]
+pub(in crate::meeting::speakers) fn diarize_room(
+    directory: &Path,
+    meeting_id: &str,
+    mut entries: Vec<TranscriptEntry>,
+    entry_words: &[Vec<WordTiming>],
+    model_override: Option<&Path>,
+) -> (Named, FinalPass) {
+    trade_tracks(&mut entries);
+    let (mut named, pass) = diarize_wav(
+        &directory.join(MICROPHONE_WAV),
+        meeting_id,
+        entries,
+        entry_words,
+        &[],
+        &mut Speakers::default(),
+        &mut SessionVoiceCache::default(),
+        None,
+        model_override,
+    );
+    trade_tracks(&mut named.entries);
+    (named, pass)
+}
+
+fn trade_tracks(entries: &mut [TranscriptEntry]) {
+    for entry in entries {
+        entry.source = match entry.source {
+            MeetingSource::Microphone => MeetingSource::System,
+            MeetingSource::System => MeetingSource::Microphone,
+        };
+    }
+}
+
+/// The final pass over `wav`, which the system track's `entries` were heard on.
+#[allow(clippy::too_many_arguments)]
+fn diarize_wav(
+    wav: &Path,
+    meeting_id: &str,
+    entries: Vec<TranscriptEntry>,
+    entry_words: &[Vec<WordTiming>],
+    floor_holds: &[SoloFloorHold],
+    known: &mut Speakers,
+    voice_cache: &mut SessionVoiceCache,
+    carried_history: Option<VoiceSpanHistory>,
+    model_override: Option<&Path>,
+) -> (Named, FinalPass) {
+    let Some((embedder, mut wav)) = open_embedder_and_wav(wav, model_override) else {
         return (
             Named {
                 speakers: Speakers::default(),
@@ -429,7 +500,7 @@ fn apply_resegmentation(
 }
 
 fn open_embedder_and_wav(
-    directory: &Path,
+    wav: &Path,
     model_override: Option<&Path>,
 ) -> Option<(std::sync::Arc<super::campplus::CampPlus>, WavSpanReader)> {
     let auto_model = model_override
@@ -438,7 +509,7 @@ fn open_embedder_and_wav(
         .flatten();
     let model_path = model_override.or(auto_model.as_deref())?;
     let embedder = shared_embedder(model_path)?;
-    let wav = WavSpanReader::open(&directory.join("system.wav"))?;
+    let wav = WavSpanReader::open(wav)?;
     Some((embedder, wav))
 }
 
@@ -523,6 +594,9 @@ mod multiturn_tests;
 
 #[cfg(test)]
 mod fuse_e2e_tests;
+
+#[cfg(test)]
+mod room_tests;
 
 #[cfg(test)]
 mod room_replay_tests;
