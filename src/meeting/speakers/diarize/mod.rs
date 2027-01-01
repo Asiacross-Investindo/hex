@@ -523,3 +523,6 @@ mod multiturn_tests;
 
 #[cfg(test)]
 mod fuse_e2e_tests;
+
+#[cfg(test)]
+mod room_replay_tests;
