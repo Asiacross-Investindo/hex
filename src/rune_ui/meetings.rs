@@ -37,6 +37,7 @@ mod header;
 pub(in crate::rune_ui) mod radar_terms;
 mod selection;
 mod setup;
+pub(in crate::rune_ui) mod speaker_names;
 mod tags;
 
 use detail::*;
@@ -180,6 +181,8 @@ pub(super) struct Meeting {
     /// The microphone was digitally silent for part of this recording.
     pub(super) microphone_warning: Option<crate::meeting::TrackWarning>,
     pub(super) transcript: Transcript,
+    /// The speakers of a finished transcript, for Labs › Name speakers.
+    pub(super) names: Option<std::sync::Arc<crate::meeting::speaker_names::Snapshot>>,
     pub(super) chapters: std::sync::Arc<[Chapter]>,
     /// Imported from an audio file (Labs › Import audio): its one track is
     /// labelled Speaker.
@@ -292,6 +295,8 @@ pub(super) struct MeetingsPane {
     pub(super) selected: Option<String>,
     pub(super) renaming: Option<String>,
     pub(super) rename: TextEdit,
+    /// Labs › Name speakers.
+    pub(super) names: speaker_names::Names,
     /// The meeting whose tags are being edited (Labs › Meeting tags).
     pub(super) tagging: Option<String>,
     /// The tag being typed.
@@ -380,7 +385,8 @@ impl MeetingsPane {
         let previous = self.active().map(|meeting| meeting.id.clone());
         if let Some(active) = active {
             self.start_pending = false;
-            if previous.as_deref() != Some(active.id.as_str()) {
+            // Following a new recording would discard names being typed.
+            if self.names.editor.is_none() && previous.as_deref() != Some(active.id.as_str()) {
                 self.select(active.id.clone());
             }
         }
@@ -391,6 +397,7 @@ impl MeetingsPane {
             && !meetings.iter().any(|meeting| &meeting.id == selected)
         {
             self.selected = None;
+            self.names = Default::default();
             self.selection.stop();
         }
         tags::keep_saved(&mut self.saved_tags, &mut meetings);
@@ -408,6 +415,7 @@ impl MeetingsPane {
 
     pub(super) fn select(&mut self, id: String) {
         if self.selected.as_deref() != Some(id.as_str()) {
+            self.names = Default::default();
             self.renaming = None;
             self.tagging = None;
             self.delete_armed = None;
@@ -520,7 +528,7 @@ impl MeetingsPane {
 /// The pane's frame work: the audio file dialog's answer and the end of a
 /// copy button's "Copied". True when either changed what the pane shows.
 pub(super) fn poll(ui: &mut Ui, now: Instant, tx: &mut Tx) -> bool {
-    poll_import(ui) | poll_copied(ui, now, tx)
+    poll_import(ui) | poll_copied(ui, now, tx) | speaker_names::poll(ui)
 }
 
 /// Ends a copy button's "Copied" on time; true when that changed what shows.
@@ -552,7 +560,7 @@ pub(super) fn status_tag(p: Paint, status: Status, stop_pending: bool) -> Option
 /// itself, a rename, or a meeting delete's confirmation. False when none is
 /// waiting.
 pub(super) fn cancel_edit(ui: &mut Ui) -> bool {
-    if ui.meetings.selection.escape() {
+    if speaker_names::close(ui) || ui.meetings.selection.escape() {
         return true;
     }
     let renaming = ui.meetings.renaming.take().is_some();
@@ -705,7 +713,11 @@ fn recording_action(ui: &Ui, p: Paint) -> El {
             p,
             "start-meeting",
             tr("Start recording"),
-            ButtonKind::Primary,
+            // The speaker name editor's Save is the screen's main action.
+            match pane.names.editor {
+                Some(_) => ButtonKind::Secondary,
+                None => ButtonKind::Primary,
+            },
             |ui: &mut Ui, _| start(ui),
         ),
     };

@@ -80,8 +80,6 @@ pub mod retranscribe;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod runtime;
 pub(crate) mod seen_calls;
-// The speaker name editor is its only caller.
-#[allow(dead_code)]
 pub(crate) mod speaker_names;
 mod speakers;
 pub(crate) mod sweep;
@@ -117,9 +115,11 @@ pub use recording::recording;
 #[cfg(test)]
 pub use retention::audio_expired;
 pub use retention::{expire, expire_audio, list, retention_for};
-pub use speakers::{Label, Labels, SpeakerName, Speakers, Tracks, VoiceCluster};
 #[cfg(test)]
-pub use speakers::{NameSource, SpeakerId};
+pub use speakers::SpeakerId;
+pub use speakers::{
+    Label, Labels, NameProblem, NameSource, SpeakerName, Speakers, Tracks, VoiceCluster,
+};
 pub use transcript::{TranscriptReader, final_progress};
 pub use turn::coalesce_transcript;
 pub use warning::TrackWarning;

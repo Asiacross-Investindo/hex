@@ -6,7 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{NameSource, Speaker, SpeakerId, SpeakerName, Speakers};
+use super::{Label, NameSource, Speaker, SpeakerId, SpeakerName, Speakers, Tracks};
+use crate::meeting::MeetingSource;
 
 /// The name a speaker had before the user typed one. A voice cluster needs
 /// none: its row keeps its number.
@@ -63,13 +64,21 @@ impl Speaker {
         self.name.as_ref().filter(|_| self.from == NameSource::User)
     }
 
-    /// What the speaker is called without a typed name.
-    pub(in crate::meeting) fn untyped_label(&self) -> &str {
-        match (&self.earlier, &self.voice) {
-            (Some(earlier), _) => earlier.name.as_str(),
-            (None, Some(voice)) if self.from == NameSource::User => voice.as_str(),
-            _ => self.display_str(),
-        }
+    /// The speaker as they were before anyone typed a name.
+    pub(in crate::meeting) fn untyped(&self) -> Self {
+        let mut speaker = self.clone();
+        speaker.restore();
+        speaker
+    }
+
+    /// What the speaker's lines are called.
+    pub(in crate::meeting) fn label(&self) -> Label<'_> {
+        Label::of_speaker(
+            MeetingSource::System,
+            self.name.as_ref(),
+            self.voice.as_ref(),
+            Tracks::Call,
+        )
     }
 
     /// Takes a typed name away. A row with nothing under it keeps its name.
@@ -91,7 +100,7 @@ impl Speaker {
 mod tests {
     use super::super::{Labels, VoiceCluster};
     use super::*;
-    use crate::meeting::{MeetingSource, TranscriptEntry};
+    use crate::meeting::TranscriptEntry;
 
     fn name(shown: &str) -> Option<SpeakerName> {
         SpeakerName::parse(shown)
