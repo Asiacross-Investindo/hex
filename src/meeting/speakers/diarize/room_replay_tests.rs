@@ -13,8 +13,8 @@
 //! in seconds from the start of that WAV, as Audacity exports a label track.
 //!
 //! A copy in a temporary folder is transcribed as the microphone, which raises
-//! quiet speech as a meeting does, then handed to the diarizer as the system
-//! track, the only one it reads. The recording's own folder is only ever read.
+//! quiet speech as a meeting does, then separated as an in-person meeting is.
+//! The recording's own folder is only ever read.
 //! It prints counts and shares, never a name or any text.
 //!
 //! Shares are of the time anyone speaks. A line names one person, so while
@@ -25,12 +25,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::super::model::CAMPPLUS;
-use super::super::naming::name_transcript_with;
-use super::CUT_SHORT_WARNING;
 use super::resegment::MIN_CLUSTER_SPEECH_MS;
 use super::tests::{base_manifest, temp_folder};
+use super::{FinalPass, diarize_room};
 use crate::meeting::transcript::transcribe_timed;
-use crate::meeting::{MeetingSource, TrackManifest, set_owner_only};
+use crate::meeting::{TrackManifest, set_owner_only};
 use crate::transcription::models::{TranscriptionSelection, models_dir};
 
 const FRAME_MS: u64 = 10;
@@ -307,34 +306,27 @@ impl Drop for Scratch {
     }
 }
 
-/// Transcribes `wav` as a microphone and separates it as a call's system track,
+/// Transcribes `wav` as a microphone and separates the people in the room,
 /// returning its lines, the number of voices, and whether it ran out of time.
 fn replay(wav: &Path, selection: &TranscriptionSelection) -> (Vec<Line>, usize, bool) {
     let scratch = Scratch::new();
-    let track = |file: &str| scratch.0.join(file);
-    fs::copy(wav, track("microphone.wav")).unwrap();
+    fs::copy(wav, scratch.0.join("microphone.wav")).unwrap();
     let mut manifest = base_manifest(false);
     manifest.microphone.samples = hound::WavReader::open(wav).unwrap().duration().into();
     manifest.system = TrackManifest::default();
-    let mut heard = transcribe_timed(&scratch.0, &manifest, selection, None).unwrap();
-    fs::rename(track("microphone.wav"), track("system.wav")).unwrap();
-    for entry in &mut heard.entries {
-        entry.source = MeetingSource::System;
-    }
+    let heard = transcribe_timed(&scratch.0, &manifest, selection, None).unwrap();
     let model = CAMPPLUS.verified_path(&models_dir().unwrap().join("speakers"));
     assert!(model.is_file(), "the voice model is not installed");
-    let entries = name_transcript_with(
+    let (named, pass) = diarize_room(
         &scratch.0,
-        &mut manifest,
+        &manifest.id,
         heard.entries,
         &heard.words,
-        false,
-        true,
         Some(&model),
-        None,
     );
-    let voices = &manifest.speakers.0;
-    let lines = entries
+    let voices = &named.speakers.0;
+    let lines = named
+        .entries
         .iter()
         .map(|entry| Line {
             start_ms: entry.start_ms,
@@ -345,11 +337,7 @@ fn replay(wav: &Path, selection: &TranscriptionSelection) -> (Vec<Line>, usize, 
                 .and_then(|id| voices.iter().position(|voice| voice.id == *id)),
         })
         .collect();
-    let cut_short = manifest
-        .warnings
-        .iter()
-        .any(|warning| warning == CUT_SHORT_WARNING);
-    (lines, voices.len(), cut_short)
+    (lines, voices.len(), pass == FinalPass::CutShort)
 }
 
 #[test]

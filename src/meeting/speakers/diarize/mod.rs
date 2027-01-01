@@ -16,6 +16,7 @@ pub(super) mod fuse;
 pub(super) mod multiturn;
 pub(super) mod resegment;
 pub(super) mod seeds;
+mod thresholds;
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -30,9 +31,10 @@ use super::voiceprints::{SessionVoiceCache, WavSpanReader, shared_embedder};
 use super::{SpeakerId, Speakers, VoiceCluster};
 use crate::meeting::entry::WordTiming;
 use crate::meeting::{MeetingSource, TranscriptEntry};
-use cluster::{ClusteredVoices, MIN_CLUSTER_SEEDS, cluster_seeds};
+use cluster::{ClusteredVoices, MIN_CLUSTER_SEEDS, cluster_seeds, cluster_seeds_under};
 use resegment::{Resegmented, resegment_entries};
-use seeds::{SoloFloorHold, count_candidate_windows, extract_seeds};
+use seeds::{SoloFloorHold, count_candidate_windows, extract_seeds, extract_seeds_under};
+use thresholds::Thresholds;
 
 /// Recorded in `MeetingManifest::diarizer_version` when final audio diarization
 /// runs so future clustering changes never silently rewrite finished meetings.
@@ -322,6 +324,7 @@ pub(in crate::meeting::speakers) fn diarize_final(
     voice_cache.reset_for(directory);
     diarize_wav(
         &directory.join(SYSTEM_WAV),
+        Thresholds::CALL,
         meeting_id,
         entries,
         entry_words,
@@ -351,6 +354,7 @@ pub(in crate::meeting::speakers) fn diarize_room(
     trade_tracks(&mut entries);
     let (mut named, pass) = diarize_wav(
         &directory.join(MICROPHONE_WAV),
+        Thresholds::ROOM,
         meeting_id,
         entries,
         entry_words,
@@ -377,6 +381,7 @@ fn trade_tracks(entries: &mut [TranscriptEntry]) {
 #[allow(clippy::too_many_arguments)]
 fn diarize_wav(
     wav: &Path,
+    thresholds: Thresholds,
     meeting_id: &str,
     entries: Vec<TranscriptEntry>,
     entry_words: &[Vec<WordTiming>],
@@ -398,7 +403,8 @@ fn diarize_wav(
 
     let budget = final_budget(&entries);
     let deadline = Instant::now() + budget;
-    let (seeds, seeds_cut_short) = extract_seeds(
+    let (seeds, seeds_cut_short) = extract_seeds_under(
+        thresholds,
         &entries,
         floor_holds,
         &embedder,
@@ -407,7 +413,7 @@ fn diarize_wav(
         deadline,
     );
     let seed_count = seeds.len();
-    let voices = cluster_seeds(&seeds);
+    let voices = cluster_seeds_under(thresholds, &seeds);
     if voices.profiles.len() < 2 {
         let named = Named {
             speakers: Speakers::default(),

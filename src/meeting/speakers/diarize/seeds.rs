@@ -3,7 +3,7 @@
 //!
 //! Seeds come strictly from clean solo remote stretches (`1.5 s ..= 4.0 s`)
 //! free of local-microphone overlap and passing half-window self-similarity
-//! (`cos(left_half, right_half) >= 0.60`). Short backchannels (`< 1.5 s`),
+//! ([`Thresholds::half_cosine`]). Short backchannels (`< 1.5 s`),
 //! crosstalk, and mid-window speaker switches never mint clusters.
 //!
 //! Biometric privacy invariant: [`Seed`] holds its [`Embedding`] strictly in
@@ -16,6 +16,7 @@ use zeroize::Zeroize;
 use super::super::campplus::{CampPlus, Embedding};
 use super::super::evidence::{Interval, ParticipantKey};
 use super::super::voiceprints::{SessionVoiceCache, WavSpanReader};
+use super::thresholds::Thresholds;
 use crate::meeting::{MeetingSource, TranscriptEntry};
 
 /// Minimum duration of a solo remote stretch eligible to seed clustering.
@@ -29,8 +30,6 @@ const MERGE_PAUSE_MS: u64 = 300;
 
 /// Guard margin around local microphone turns excluded from remote seeding.
 const MIC_BLEED_GUARD_MS: u64 = 150;
-/// Minimum cosine similarity between left and right halves of a seed window.
-pub(super) const HALF_COSINE_MIN: f32 = 0.60;
 /// Upper bound on candidate seed windows evaluated per pass.
 const MAX_CANDIDATE_WINDOWS: usize = 280;
 
@@ -62,9 +61,23 @@ pub(super) fn count_candidate_windows(entries: &[TranscriptEntry]) -> usize {
     candidate_windows(entries).len()
 }
 
-/// Extracts purity-verified [`Seed`]s from `<meeting>/system.wav`, and whether
-/// `deadline` passed before every window was tried.
+/// [`extract_seeds_under`] a call's thresholds.
 pub(super) fn extract_seeds(
+    entries: &[TranscriptEntry],
+    floor_holds: &[SoloFloorHold],
+    embedder: &CampPlus,
+    wav: &mut WavSpanReader,
+    cache: &mut SessionVoiceCache,
+    deadline: Instant,
+) -> (Vec<Seed>, bool) {
+    let call = Thresholds::CALL;
+    extract_seeds_under(call, entries, floor_holds, embedder, wav, cache, deadline)
+}
+
+/// Extracts purity-verified [`Seed`]s from `wav`, and whether `deadline`
+/// passed before every window was tried.
+pub(super) fn extract_seeds_under(
+    thresholds: Thresholds,
     entries: &[TranscriptEntry],
     floor_holds: &[SoloFloorHold],
     embedder: &CampPlus,
@@ -112,7 +125,7 @@ pub(super) fn extract_seeds(
             continue;
         };
         let half_cosine = left_emb.cosine(&right_emb);
-        if half_cosine < HALF_COSINE_MIN {
+        if half_cosine < thresholds.half_cosine {
             continue;
         }
         let floor_holder = unambiguous_floor_holder(span, floor_holds);

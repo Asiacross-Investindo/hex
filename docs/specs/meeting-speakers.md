@@ -1,6 +1,7 @@
 # Spec: In-person speakers and speaker names — V1
 
-**Status:** Approved 2027-01-01. Stage 1 is built, behind Labs › Name speakers; Stage 2 is not.
+**Status:** Approved 2027-01-01. Stage 1 is built, behind Labs › Name speakers. Stage 2 is
+being built; its accuracy gate was waived on 2027-01-01 (see Stage 0).
 
 **Related issues:** #1137 (several people on one microphone), #4426 (name numbered
 speakers), #4330 (merge two speakers), #4332 (rename from the command line).
@@ -90,8 +91,8 @@ a table microphone array, transcribed with Whisper Large v3 Turbo:
 - None passes. The thresholds were chosen on the first two meetings; the third was held
   out and does worst.
 - They are: half-window similarity 0.40 (was 0.60), score margins 0.16 (was 0.04 to
-  0.06), and "ambiguous" merges below 1.5 times the spread (was 2.0). They were tried in
-  a throwaway copy, and the product is unchanged.
+  0.06), and "ambiguous" merges below 1.5 times the spread (was 2.0). Calls keep the
+  old ones (`src/meeting/speakers/diarize/thresholds.rs`).
 - The purity check is what fails first: 0.60 rejects most single-person room speech.
 - The voice model alone, given windows of one person and told who the others were, picked
   the right person for 92%, 94% and 72% of them. TS3003a may be beyond this model.
@@ -101,6 +102,11 @@ a table microphone array, transcribed with Whisper Large v3 Turbo:
 - "Right" counts naming any one of the people talking at once.
 
 To repeat it, see `src/meeting/speakers/diarize/room_replay_tests.rs`.
+
+**Gate waived 2027-01-01.** Stage 2 goes ahead as an experimental lab, off by default, with
+the microphone thresholds above, although no recording passed S0.3 and no consented room
+recording has been measured. Expect about a quarter to a third of the speech to be unknown
+or credited to the wrong person. Success criterion 1 stays unmet until S0.3 passes.
 
 ### Stage 1: speaker names
 
