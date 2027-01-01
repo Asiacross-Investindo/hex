@@ -55,7 +55,9 @@ hex meetings show latest --srt > call.srt
 - Speakers are `You` (the microphone) and `Them` (system audio), unless a
   meeting separated or named them. Then lines say a name, or `Speaker 1`,
   `Speaker 2`, … for a voice nobody has named, and a leftover `Them` is someone
-  Hex could not tell apart.
+  Hex could not tell apart. In a meeting held in one room (`in_person` in
+  `--json`) no line is `You`: the person recording has a number or a name like
+  the others, and `Speaker` alone is someone Hex could not tell apart.
 - Notes are a stored title and at most two sentences. Decisions and action items
   are in the transcript, not the notes.
 - Every command takes `--json`, for a stable shape. Output is versioned.

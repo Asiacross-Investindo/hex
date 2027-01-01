@@ -66,6 +66,15 @@ one short, specific title for the whole meeting and a summary of at most two sho
 on the main topics and outcomes. Use only what the transcript says; never invent names, dates, \
 or numbers. Write the title and summary in the same language as the transcript.";
 
+/// What [`NOTES_INSTRUCTIONS`] says of a call's labels.
+const CALL_LABELS: &str = "You is the person who recorded the meeting, and Them is \
+one or more other participants.";
+
+/// What the prompt for a meeting in one room says instead.
+const ROOM_LABELS: &str = "everyone was in one room around one microphone, so a label is a \
+person's name, a number such as Speaker 1 for one person whose name is not known, or Speaker \
+alone when it is not known who spoke.";
+
 const TITLE_INSTRUCTIONS: &str = "You name meetings from the first part of their transcript. \
 Each line starts with a timestamp and a speaker label: You is the person who recorded the \
 meeting, and Them is one or more other participants. Write one short, specific title naming \
@@ -339,8 +348,13 @@ pub(super) fn summarize_with_calendar(
         super::chapters::vocabulary_line(terms),
         calendar_preamble(calendar)
     );
+    let instructions = if labels.in_one_room() {
+        NOTES_INSTRUCTIONS.replace(CALL_LABELS, ROOM_LABELS)
+    } else {
+        NOTES_INSTRUCTIONS.into()
+    };
     let instructions = super::language::naming(
-        NOTES_INSTRUCTIONS,
+        &instructions,
         super::language::spoken_language(entries),
         "the title and summary",
     );

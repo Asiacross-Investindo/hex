@@ -129,7 +129,10 @@ and `>`. A remote entry whose speaker the meeting has named carries that name
 in place of `Them` (macOS and Windows, `meetings.speaker_names`, Slack huddles),
 a voice nobody named is `Speaker 1`, `Speaker 2`, … (Labs › Speaker diarization),
 and a name the user typed in the Meetings pane (Labs › Name speakers) replaces
-any of them, `You` included. Every other output uses the same labels. An end before its start is clamped to the start, entries with no text
+any of them, `You` included. In a meeting held in one room with several voices
+told apart (Labs › In-person speakers) no entry is `You`: microphone entries are
+`Speaker 1`, `Speaker 2`, … or a typed name, and `Speaker` when Hex isn't sure
+who spoke. Every other output uses the same labels. An end before its start is clamped to the start, entries with no text
 are skipped, and blank lines and `-->` are removed from the text so a cue
 can't break.
 
@@ -212,7 +215,8 @@ is omitted unless Labs › Keep recordings still holds the entry's audio file,
 is omitted without `--from` or `--to`, `chapters`, which is omitted when a
 meeting has none, `chapter`, which is omitted without `--chapter`, and a
 meeting's `speakers` and an entry's `speaker`, which are omitted unless the
-meeting has named or voice-separated speakers, and a
+meeting has named or voice-separated speakers, a meeting's `in_person`, which
+is omitted when false, and a
 meeting's `tags`, which is omitted while Labs › Meeting tags is off. `yearly`
 is always present in `hex history stats` output, which refuses while Labs ›
 Dictation stats is off.
@@ -275,7 +279,7 @@ type Meeting = {
   in_progress: boolean
   transcript_source: "final" | "rolling" | "missing" // older builds also reported "draft"
   warnings: string[]
-  speakers?: { // only when the meeting has named or voice-clustered speakers (meetings.speaker_names, Labs › Speaker diarization or Labs › Name speakers); speakers the user gave one name are listed once
+  speakers?: { // only when the meeting has named or voice-clustered speakers (meetings.speaker_names, Labs › Speaker diarization, Labs › In-person speakers or Labs › Name speakers); speakers the user gave one name are listed once
     id: string // per meeting, short and opaque ("s1"); never a call app's user id
     name: string // cleaned name, or "Speaker 1", "Speaker 2", … when separated by voice and not named
     voice?: number // 1-based voice cluster number when separated by voice
@@ -283,6 +287,7 @@ type Meeting = {
     earlier?: { name: string; from: "call_app" | "calendar" } // the name a typed one replaced
     track?: "microphone" | "system" // the name was typed for everyone on this track: You or Them
   }[]
+  in_person?: true // held in one room, with several voices told apart on the microphone (Labs › In-person speakers); no entry is You
   tags?: string[] // only while Labs › Meeting tags is on; [] when untagged
 }
 type MeetingList = {
@@ -299,11 +304,11 @@ type MeetingShow = {
   chapters?: Chapter[] // only when the meeting has chapters
   chapter?: Chapter // only with --chapter
   entries: { // with a range or chapter, only the entries in it
-    source: "microphone" | "system" // You / Them
+    source: "microphone" | "system" // You / Them; "microphone" is everyone in the room when in_person, so read speaker there
     start_ms: number // relative to the meeting start
     end_ms: number
     text: string
-    speaker?: string // a speakers[].id; omitted when Hex is not sure who spoke, and on a microphone entry unless the user named You
+    speaker?: string // a speakers[].id; omitted when Hex is not sure who spoke, and on a microphone entry unless the user named You or the meeting is in_person
   }[]
 }
 type Chapter = {

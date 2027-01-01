@@ -540,6 +540,41 @@ fn the_notes_prompt_gives_each_line_its_speaker() {
     );
 }
 
+/// The instructions a summary under `labels` is asked for with.
+fn notes_instructions(entries: &[TranscriptEntry], labels: Labels<'_>) -> String {
+    let mut instructions = String::new();
+    notes::summarize_with_calendar(
+        entries,
+        labels,
+        None,
+        &[],
+        12_000,
+        Instant::now() + Duration::from_secs(60),
+        |text, _, _| {
+            instructions = text.to_owned();
+            Ok(GeneratedNotes::default())
+        },
+    )
+    .unwrap();
+    instructions
+}
+
+#[test]
+fn the_notes_prompt_for_a_room_explains_numbers_instead_of_you_and_them() {
+    let (manifest, entries) = named_call();
+    let under = |tracks| notes_instructions(&entries, Labels::new(&manifest.speakers, tracks));
+    const CALL: &str = "a speaker label: You is the person who recorded the meeting, and Them \
+                        is one or more other participants. A long meeting";
+    let (call, room) = (under(Tracks::Call), under(Tracks::InPerson));
+    assert!(call.contains(CALL) && !call.contains("one room"), "{call}");
+    assert!(!room.contains("You is") && !room.contains("Them"), "{room}");
+    assert!(
+        room.contains("a speaker label: everyone was in one room around one microphone")
+            && room.contains("or Speaker alone when it is not known who spoke. A long meeting"),
+        "{room}"
+    );
+}
+
 #[test]
 fn agents_and_the_cli_read_the_name_in_transcripts_search_and_the_list() {
     const NOW: u64 = 1_790_100_000_000;
