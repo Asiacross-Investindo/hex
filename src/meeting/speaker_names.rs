@@ -105,6 +105,9 @@ impl Snapshot {
     /// Calls each speaker what `names` says, in this snapshot's order, or
     /// with `None` what they were called before anyone typed a name.
     pub fn save(&self, id: &str, names: &[Option<SpeakerName>]) -> Result<Export, NotSaved> {
+        if !crate::labs::name_speakers() {
+            return Err(NotSaved::Failed(eyre!("Labs › Name speakers is off")));
+        }
         if !super::delete::plausible_id(id) {
             return Err(NotSaved::Changed);
         }

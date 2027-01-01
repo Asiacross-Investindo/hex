@@ -107,6 +107,13 @@ pub fn speaker_diarization() -> bool {
     feature_on(Feature::SpeakerDiarization)
 }
 
+/// Labs › Name speakers: a finished meeting's menu offers Name speakers…
+/// (every OS; read as the menu is drawn and as each save starts). Names
+/// already saved show either way.
+pub fn name_speakers() -> bool {
+    feature_on(Feature::NameSpeakers)
+}
+
 /// Labs › Name voices from call apps: with Speaker names and Speaker
 /// diarization on, cluster voices even after the call app named someone and
 /// lend a cluster's consistent call-app name to its unnamed lines (macOS and

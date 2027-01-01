@@ -384,6 +384,9 @@ impl Feature {
             Self::SpeakerVoiceNames => {
                 "With Speaker names and Labs › Speaker diarization both on, Hex still tells voices apart after the call app named someone. When the lines the call app named in one voice are almost all the same person, that voice's other lines take their name instead of Them. A voice whose named lines disagree gets no name, other voices show as Speaker 1, Speaker 2, and so on, overlapping speech stays Them, and lines the call app named keep that name. Voices are matched in memory within one meeting and never saved. Off, a meeting where the call app named anyone is not split by voice (macOS and Windows)"
             }
+            Self::NameSpeakers => {
+                "Add Name speakers… to a finished meeting's menu: type a name for each numbered voice or call-app name, and it shows in the transcript, search, hex meetings, MCP and the exported Markdown. Clearing a name brings back the earlier label. Two speakers given the same name read as one until a name changes. An export you edited or removed is left alone, and transcribing the meeting again starts over without names. Names stay in the meeting's own folder. Off, saved names still show"
+            }
             Self::SpeakerDiarization => {
                 "Tell remote speakers apart by voice in any recorded call or imported audio as Speaker 1, Speaker 2, and so on, using local voice clustering on this device. Voices are matched strictly in memory within one meeting and discarded when done; no voiceprints are saved or reused. Named call-app speakers still take priority when available. Off, unattributed remote turns stay Them"
             }
