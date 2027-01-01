@@ -319,6 +319,7 @@ define_features! {
     ShortcutPicksMode => labs(shortcut_picks_mode), "shortcut-picks-mode", Shortcuts, Everyone, MACOS, 20261210;
     HistoryActions => labs(history_actions), "history-actions", History, Everyone, EVERY, 20261210;
     SpeakerDiarization => labs(speaker_diarization), "speaker-diarization", Meetings, Everyone, EVERY, 20261210;
+    NameSpeakers => labs(name_speakers), "name-speakers", Meetings, Everyone, EVERY, 20270101;
     SpeakerVoiceNames => labs(speaker_voice_names), "speaker-voice-names", Meetings, Everyone, MACOS_WINDOWS, 20261225;
     CompositorShortcuts => labs(compositor_shortcuts), "compositor-shortcuts", Shortcuts, Everyone, LINUX, 20261210;
     OnlyMyLanguages => labs(only_my_languages), "only-my-languages", Models, Everyone, EVERY, 20261210, extra: ["labs.auto_languages"];

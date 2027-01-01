@@ -1289,6 +1289,19 @@
       "title": "Speaker diarization"
     },
     {
+      "added": "2027-01-01",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "name-speakers",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Give the speakers in a finished meeting their real names, and join two that are the same person",
+      "title": "Name speakers"
+    },
+    {
       "added": "2026-12-25",
       "group": "meetings",
       "groupTitle": "Meetings",

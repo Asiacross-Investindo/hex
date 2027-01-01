@@ -1259,6 +1259,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: tell remote speakers apart by voice in any meeting or imported recording as Speaker 1, Speaker 2, and so on, using ephemeral in-memory voice embeddings that never touch disk",
     ),
     key(
+        "labs.name_speakers",
+        Kind::Bool,
+        "Labs: name the speakers of a finished meeting from its menu (Name speakers…), joining two given the same name; saved names show in the transcript, search, hex meetings, MCP and the exported Markdown",
+    ),
+    key(
         "labs.speaker_voice_names",
         Kind::Bool,
         "Labs: with Speaker names and Speaker diarization on, still cluster voices after the call app named someone, and give a voice's unnamed lines the name its call-app-named lines consistently carry; other voices stay Speaker 1, Speaker 2 (macOS and Windows, in-memory per meeting)",

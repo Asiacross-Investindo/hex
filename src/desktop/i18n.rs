@@ -62,6 +62,7 @@ mod menu;
 mod middle_mouse;
 mod model_switch;
 mod models_dev;
+mod name_speakers;
 mod navigation;
 pub(crate) mod numbers;
 mod onboarding;
@@ -448,6 +449,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         compositor_shortcuts::TRANSLATIONS,
         history_actions::TRANSLATIONS,
         start_in_menu_bar::TRANSLATIONS,
+        name_speakers::TRANSLATIONS,
         speaker_diarization::TRANSLATIONS,
         speaker_voice_names::TRANSLATIONS,
         cleanup_language::TRANSLATIONS,
