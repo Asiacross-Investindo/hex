@@ -26,8 +26,8 @@ const RESOURCE_SCHEME: &str = "hex-meeting://";
 const INSTRUCTIONS: &str = "Locally recorded Hex meetings (calls and in-person meetings captured on this computer). \
 Speakers are `You` (this computer's microphone) and `Them` (everyone else, system audio), unless a \
 meeting separated or named them: then lines say a name, or `Speaker 1`, `Speaker 2`, … for a voice \
-nobody has named, and a leftover `Them` is someone Hex could not tell apart. In a meeting held in one room the microphone \
-heard everyone, so no line is `You`: the person recording has a number or a name like the others, and \
+nobody has named, and a leftover `Them` is someone Hex could not tell apart. When the voices of an in-person meeting \
+were told apart, no line is `You`: the person recording has a number or a name like the others, and \
 `Speaker` alone is someone Hex could not tell apart. Transcripts come from local speech recognition and contain \
 misheard words, so search is stemmed and fuzzy by default. Typical flow: list_meetings or \
 search_transcripts to find a meeting and timestamp, then get_transcript around it, and \
