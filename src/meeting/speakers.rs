@@ -47,6 +47,7 @@ mod evidence;
 mod fbank;
 mod floor;
 mod handoff;
+mod joined;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod meet;
 mod model;
@@ -64,6 +65,7 @@ mod typed;
 mod voiceprints;
 mod watch;
 
+pub(super) use joined::ReaderView;
 pub(super) use naming::{
     LiveCarryover, LiveNames, LiveTable, kick_diarization_model_if_enabled, name_transcript_timed,
 };
@@ -667,6 +669,14 @@ impl<'a> Labels<'a> {
         }
     }
 
+    fn of_recording(speakers: &'a Speakers, imported: bool) -> Self {
+        if imported {
+            Self::imported(speakers)
+        } else {
+            Self::by_track(speakers)
+        }
+    }
+
     pub fn of(self, entry: &TranscriptEntry) -> Label<'a> {
         let speaker = entry.speaker.as_ref().and_then(|id| self.speakers.find(id));
         Label::of_speaker(
@@ -708,11 +718,7 @@ impl MeetingManifest {
     /// speakers by name or voice cluster, and `Speaker` for an imported
     /// file's one track.
     pub fn labels(&self) -> Labels<'_> {
-        if self.imported {
-            Labels::imported(&self.speakers)
-        } else {
-            Labels::by_track(&self.speakers)
-        }
+        Labels::of_recording(&self.speakers, self.imported)
     }
 }
 

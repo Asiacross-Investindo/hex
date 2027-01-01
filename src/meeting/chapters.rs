@@ -112,10 +112,11 @@ pub fn section_for_id(id: &str, index: usize) -> Result<String> {
         .get(index)
         .ok_or_else(|| eyre!("the meeting has no chapter {}", index + 1))?;
     let entries = TranscriptReader::default().read(id)?;
+    let view = super::speakers::ReaderView::of(&manifest.speakers, &entries);
     Ok(section_markdown(
         chapter,
-        &chapter_entries(&entries, &manifest.chapters, index),
-        manifest.labels(),
+        &chapter_entries(&view.entries, &manifest.chapters, index),
+        view.labels(manifest.imported),
     ))
 }
 

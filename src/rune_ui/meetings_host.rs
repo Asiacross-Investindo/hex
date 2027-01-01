@@ -264,18 +264,7 @@ fn pane_content(meeting: &crate::meeting::query::Meeting, now_ms: u64) -> Conten
         })
         .collect::<Vec<_>>()
         .into();
-    // Only a finished meeting's published transcript can be named.
-    let finished = meeting.status == crate::meeting::MeetingStatus::Complete
-        && meeting.source == crate::meeting::query::TranscriptSource::Final;
-    let names = finished
-        .then(|| {
-            crate::meeting::speaker_names::Snapshot::new(
-                &meeting.manifest.speakers,
-                &meeting.entries,
-            )
-        })
-        .flatten()
-        .map(std::sync::Arc::new);
+    let names = meeting.nameable().map(std::sync::Arc::new);
     Content {
         transcript,
         names,

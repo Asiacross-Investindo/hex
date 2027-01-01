@@ -20,7 +20,7 @@ use unicode_normalization::char::{decompose_compatible, is_combining_mark};
 use super::transcript::{RollingLine, RollingView};
 use super::turn::{TurnOptions, coalesce_with_options};
 use super::{
-    Chapter, Labels, MeetingManifest, MeetingSource, MeetingStatus, TranscriptEntry,
+    Chapter, Labels, MeetingManifest, MeetingSource, MeetingStatus, Speakers, TranscriptEntry,
     chapter_entries, coalesce_transcript, display_title, format_duration, notes_markdown,
     recovered_status, section_markdown, transcript_markdown,
 };
@@ -63,6 +63,8 @@ pub struct Meeting {
     pub source: TranscriptSource,
     pub entries: Vec<TranscriptEntry>,
     pub warnings: Vec<String>,
+    /// The table and lines on disk, when the ones above join two speakers.
+    saved: Option<(Speakers, Vec<TranscriptEntry>)>,
     passages: OnceLock<Vec<Passage>>,
 }
 
@@ -582,91 +584,6 @@ fn write_skipped(output: &mut String, skipped: &[Skipped]) {
     for folder in skipped {
         let _ = writeln!(output, "- {}: {}", folder.id, folder.reason);
     }
-}
-
-fn fingerprint(directory: &Path) -> Fingerprint {
-    Fingerprint {
-        files: FINGERPRINT_FILES
-            .iter()
-            .map(|name| {
-                fs::metadata(directory.join(name))
-                    .ok()
-                    .map(|metadata| (metadata.len(), metadata.modified().ok()))
-            })
-            .collect(),
-        in_progress: recorder_holds_lock(directory),
-    }
-}
-
-/// Whether a recorder holds `active.lock`. Opens it read-only and tries a
-/// shared lock, so a stale lock file left by a finished recording reads as
-/// not in progress and nothing is created or written.
-fn recorder_holds_lock(directory: &Path) -> bool {
-    let Ok(file) = File::open(directory.join("active.lock")) else {
-        return false;
-    };
-    match fs2::FileExt::try_lock_shared(&file) {
-        Ok(()) => {
-            let _ = fs2::FileExt::unlock(&file);
-            false
-        }
-        Err(error) => crate::durable::lock_contended(&error),
-    }
-}
-
-fn load(directory: &Path, id: &str, in_progress: bool) -> Result<Meeting> {
-    let manifest_path = directory.join("manifest.json");
-    let data = fs::read(&manifest_path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => eyre!("no manifest.json"),
-        _ => eyre!("could not read manifest.json: {error}"),
-    })?;
-    let mut manifest: MeetingManifest = serde_json::from_slice(&data)
-        .map_err(|error| eyre!("could not decode manifest.json: {error}"))?;
-    manifest.live_transcription_error =
-        fs::read_to_string(directory.join(super::transcript::ERROR_FILE))
-            .ok()
-            .map(|error| error.trim().to_string());
-    let final_path = directory.join("transcript.ndjson");
-    // Read-only readers never repair the second publication rename. Until
-    // both files exist, every reader uses the retained rolling transcript.
-    let final_ready = super::final_transcript_exists(directory);
-    let status = if in_progress {
-        manifest.status
-    } else {
-        recovered_status(manifest.status, false, final_ready)
-    };
-    let mut warnings = manifest.warnings.clone();
-    let (source, mut entries) = if final_ready {
-        (
-            TranscriptSource::Final,
-            read_lines::<TranscriptEntry>(&final_path, &mut warnings),
-        )
-    } else {
-        let rolling: RollingView = read_lines::<RollingLine>(
-            &directory.join(super::transcript::ROLLING_FILE),
-            &mut warnings,
-        )
-        .into_iter()
-        .collect();
-        let source = if rolling.entries.is_empty() {
-            TranscriptSource::Missing
-        } else {
-            TranscriptSource::Rolling
-        };
-        (source, rolling.entries)
-    };
-    entries.retain(|entry| !entry.text.trim().is_empty());
-    entries.sort_by_key(|entry| entry.start_ms);
-    Ok(Meeting {
-        id: id.into(),
-        manifest,
-        status,
-        in_progress,
-        source,
-        entries,
-        warnings,
-        passages: OnceLock::new(),
-    })
 }
 
 /// Complete NDJSON lines; an unterminated last line is a write in progress
