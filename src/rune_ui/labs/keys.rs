@@ -134,6 +134,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::MeetingRetranscribe => "lab-meeting-retranscribe",
         Feature::SpeakerDiarization => "lab-speaker-diarization",
         Feature::NameSpeakers => "lab-name-speakers",
+        Feature::InPersonSpeakers => "lab-in-person-speakers",
         Feature::SpeakerVoiceNames => "lab-speaker-voice-names",
         Feature::HorizonTyping => "lab-horizon-typing",
         Feature::VocabularySpellings => "lab-vocabulary-spellings",

@@ -796,6 +796,22 @@ mod tests {
     }
 
     #[test]
+    fn in_person_speakers_is_a_meetings_lab_for_everyone_on_every_os_off_by_default() {
+        let feature = Feature::InPersonSpeakers;
+        assert_eq!(feature.name(), "in-person-speakers");
+        assert_eq!(feature.settings_key(), "labs.in_person_speakers");
+        assert_eq!(feature.group(), Group::Meetings);
+        assert_eq!(feature.audience(), Audience::Everyone);
+        assert_eq!(feature.oses(), &[Os::Macos, Os::Windows, Os::Linux]);
+        assert!(!feature.on(&AppSettings::default()));
+        assert_eq!(feature.title(), "In-person speakers");
+        assert_eq!(
+            Feature::for_settings_key("labs.in_person_speakers"),
+            Some(feature)
+        );
+    }
+
+    #[test]
     fn keep_cancelled_words_is_a_macos_history_lab_for_everyone_off_by_default() {
         let feature = Feature::KeepCancelledWords;
         assert_eq!(feature.name(), "keep-cancelled-words");

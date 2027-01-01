@@ -423,6 +423,10 @@ pub struct LabsSettings {
     /// The speakers in a finished meeting can be given names, and two given
     /// the same name read as one (every OS; Labs › Name speakers).
     pub name_speakers: bool,
+    /// When a meeting held in one room ends, the people its microphone heard
+    /// are told apart as Speaker 1, Speaker 2, and so on, instead of all being
+    /// You (every OS; Labs › In-person speakers).
+    pub in_person_speakers: bool,
     /// With Speaker names and Speaker diarization on, voice clusters still
     /// run after the call app named someone, and a cluster whose clean named
     /// speech is consistently one person names that person's other lines
@@ -950,6 +954,7 @@ impl Default for LabsSettings {
             meeting_retranscribe: false,
             speaker_diarization: false,
             name_speakers: false,
+            in_person_speakers: false,
             speaker_voice_names: false,
             meeting_audio_source: false,
             meeting_audio_source_choice: crate::meeting::audio_source::SourceChoice::All,

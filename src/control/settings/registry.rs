@@ -1264,6 +1264,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: name the speakers of a finished meeting from its menu (Name speakers…), joining two given the same name; saved names show in the transcript, search, hex meetings, MCP and the exported Markdown",
     ),
     key(
+        "labs.in_person_speakers",
+        Kind::Bool,
+        "Labs: when a recording with no call app and next to no system audio ends, tell the people its microphone heard apart by voice as Speaker 1, Speaker 2, and so on, instead of You; a line from no known voice is Speaker. Experimental: some lines are unsure or credited to the wrong person",
+    ),
+    key(
         "labs.speaker_voice_names",
         Kind::Bool,
         "Labs: with Speaker names and Speaker diarization on, still cluster voices after the call app named someone, and give a voice's unnamed lines the name its call-app-named lines consistently carry; other voices stay Speaker 1, Speaker 2 (macOS and Windows, in-memory per meeting)",

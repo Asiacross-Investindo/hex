@@ -1302,6 +1302,19 @@
       "title": "Name speakers"
     },
     {
+      "added": "2027-01-01",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "in-person-speakers",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Tell the people around one microphone apart by voice when an in-person meeting ends, as Speaker 1, Speaker 2, and so on, matched on this device",
+      "title": "In-person speakers"
+    },
+    {
       "added": "2026-12-25",
       "group": "meetings",
       "groupTitle": "Meetings",
