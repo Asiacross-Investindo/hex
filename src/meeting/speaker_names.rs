@@ -171,6 +171,9 @@ impl Snapshot {
                     }
                 }
             }
+            if let Some(notes) = &mut manifest.notes {
+                notes.names_changed = true;
+            }
             super::markdown::write_folder_transcript(directory, manifest, &entries)?;
             // The names are saved before the export changes, so a crash here
             // never leaves an export ahead of its meeting.
@@ -205,6 +208,19 @@ impl Snapshot {
             return Err(NotSaved::Changed);
         }
         Ok(entries)
+    }
+}
+
+/// Writes meeting `id`'s summary again after its names were saved, with the
+/// writer the user chose. Without one, or if it fails, the old summary stays
+/// and stays marked. Asks whether the writer is there: call it off the UI
+/// thread.
+pub(crate) fn refresh_summary(id: &str) {
+    let outdated = super::root()
+        .and_then(|root| super::read_manifest(&root.join(id)))
+        .is_ok_and(|manifest| manifest.notes.is_some_and(|notes| notes.names_changed));
+    if outdated && super::notes_wanted() {
+        super::spawn_summary(id.to_owned(), |_| {});
     }
 }
 

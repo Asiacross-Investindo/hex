@@ -215,6 +215,7 @@ pub(super) fn detail(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>) 
                 })
                 .wrap(),
             );
+            notes = notes.children(speaker_names::outdated_summary(ui, p, meeting));
         }
         body = body.child(notes);
     }

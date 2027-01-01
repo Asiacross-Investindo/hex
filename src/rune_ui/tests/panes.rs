@@ -2374,6 +2374,36 @@ fn the_overflow_menu_copies_the_summary_and_asks_for_new_notes() {
     );
 }
 
+/// A summary older than the speakers' names says so, until one is being
+/// written.
+#[test]
+fn a_summary_older_than_the_names_offers_a_new_one() {
+    let mut rt = runtime("meetings-actions", true, PANE_SIZE);
+    rt.state.open = None;
+    refresh(&mut rt);
+    assert!(rt.find("summary-outdated").is_none());
+    let notes = |rt: &mut Runtime<Ui>, edit: fn(&mut crate::rune_ui::meetings::Meeting)| {
+        let meetings = &mut rt.state.meetings.meetings;
+        edit(
+            meetings
+                .iter_mut()
+                .find(|meeting| meeting.id == "preview-notes")
+                .unwrap(),
+        );
+        refresh(rt);
+    };
+    notes(&mut rt, |meeting| meeting.names_changed = true);
+    tap(&mut rt, "summary-again");
+    assert_eq!(
+        asked(&rt),
+        [PlatformRequest::Meeting(MeetingRequest::Summarize(
+            "preview-notes".into()
+        ))]
+    );
+    notes(&mut rt, |meeting| meeting.notes_running = true);
+    assert!(rt.find("summary-outdated").is_none());
+}
+
 /// Regenerating a summary keeps the old one visible under a spinner and the
 /// writer's line, while the row and the menu say "Summarizing…" (#2556).
 #[test]

@@ -160,6 +160,8 @@ pub(super) struct Meeting {
     /// The user's tags (Labs › Meeting tags).
     pub(super) tags: Vec<String>,
     pub(super) summary: Option<String>,
+    /// The summary was written before the user named speakers.
+    pub(super) names_changed: bool,
     pub(super) notes_running: bool,
     /// Labs › Transcribe meetings again: the run under way, or how the
     /// last one failed.

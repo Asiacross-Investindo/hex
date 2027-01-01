@@ -317,6 +317,10 @@ fn pane_meeting_with(
             .as_ref()
             .map(|notes| notes.summary.clone())
             .filter(|summary| !summary.is_empty()),
+        names_changed: manifest
+            .notes
+            .as_ref()
+            .is_some_and(|notes| notes.names_changed),
         // Transcribing again holds the notes claim; it shows as its own row.
         notes_running: !matches!(
             again,

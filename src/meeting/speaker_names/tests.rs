@@ -171,7 +171,10 @@ fn saving_changes_the_table_the_folders_transcript_and_the_export_but_no_lines()
     );
     let saved = call.manifest();
     assert_eq!(saved.export_sha256, file_sha256(&call.export));
-    assert_eq!(saved.notes, before.notes);
+    // The summary stays, marked as older than the names.
+    let (old, kept) = (before.notes.unwrap(), saved.notes.unwrap());
+    assert!(!old.names_changed && kept.names_changed);
+    assert_eq!(kept.summary, old.summary);
 
     // Clearing every name brings back the files as they were.
     assert_eq!(call.save([None; 3]).unwrap(), Export::Current);
@@ -314,4 +317,34 @@ fn you_can_be_named_and_them_only_while_nobody_was_separated() {
     assert_eq!(call.manifest().speakers, Speakers::default());
     assert!(folder.contains("You") && call.read("transcript.md").contains("**00:01 You**"));
     assert!(exported.contains("**You**") && call.exported().contains("**You** · 00:01"));
+}
+
+#[test]
+fn a_summary_written_after_the_names_clears_its_mark_and_keeps_a_typed_title() {
+    let call = Call::new("summary");
+    let id = call.manifest().id;
+    meeting::write::rename(&call.directory, "My title", false).unwrap();
+    call.save([Some("Ana"), None, None]).unwrap();
+    let again = notes::MeetingNotes {
+        title: "Ana's migration".into(),
+        summary: "Ana finished the migration.".into(),
+        ..Default::default()
+    };
+    let claim = notes::InProgress::claim(&id).unwrap();
+    notes::publish_notes(&call.directory, claim, again, false, false).unwrap();
+    let manifest = call.manifest();
+    assert!(!manifest.notes.as_ref().unwrap().names_changed);
+    assert_eq!(meeting::display_title(&manifest), "My title");
+    assert!(call.exported().contains("# My title\n"));
+    assert!(call.exported().contains("Ana finished the migration."));
+}
+
+#[test]
+fn a_meeting_without_a_summary_gets_none_from_its_names() {
+    let call = Call::new("no-summary");
+    let mut manifest = call.manifest();
+    manifest.notes = None;
+    write_manifest(&call.directory, &manifest).unwrap();
+    call.save([Some("Ana"), None, None]).unwrap();
+    assert_eq!(call.manifest().notes, None);
 }

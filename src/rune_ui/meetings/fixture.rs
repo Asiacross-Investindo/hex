@@ -83,6 +83,7 @@ impl MeetingsPane {
             app: None,
             tags: Vec::new(),
             summary: None,
+            names_changed: false,
             notes_running: false,
             again: None,
             has_previous: false,
