@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::*;
+use crate::meeting::speakers::SpeakerId;
 use crate::meeting::{
     self, ActiveMeeting, NameSource, VoiceCluster, file_sha256, markdown, notes, read_manifest,
 };
@@ -107,7 +108,10 @@ fn a_snapshot_lists_who_spoke_with_their_label_typed_name_and_longest_line() {
         call.snapshot()
             .speakers
             .into_iter()
-            .map(|who| (who.label, who.typed, who.sample.start_ms, who.sample.text))
+            .map(|who| {
+                let label = who.label().as_str().to_owned();
+                (label, who.typed, who.sample.start_ms, who.sample.text)
+            })
             .collect::<Vec<_>>()
     };
     let migration = "I finished the migration on Friday.";

@@ -2008,6 +2008,46 @@ fn recording_starts_and_stops_from_the_header() {
     );
 }
 
+/// Labs › Name speakers: the menu opens the editor on the first name, a
+/// recording that starts leaves it open, and Escape and Cancel save nothing.
+#[test]
+fn speaker_names_open_from_the_menu_and_are_kept_only_by_save() {
+    let mut rt = runtime("meetings-speaker-names", true, PANE_SIZE);
+    assert!(rt.find("names-problem-2").is_some(), "You is Hex's label");
+    let listed = rt.state.meetings.meetings.clone();
+    rt.state.meetings.meetings.retain(|m| !m.status.is_active());
+    rt.state.meetings.adopt(Ok(listed));
+    refresh(&mut rt);
+    assert!(rt.find("names-field-0").is_some(), "the editor stays open");
+    key(&mut rt, Key::Escape, Mods::default());
+    assert!(rt.find("names-field-0").is_none());
+
+    let open = |rt: &mut Runtime<Ui>| {
+        tap(rt, "meeting-more");
+        let item = menu_item(rt, "meeting-actions", "Name speakers…");
+        tap(rt, &item);
+    };
+    open(&mut rt);
+    assert!(rt.find("names-problem-2").is_none(), "nothing was kept");
+    rt.paste("Dax");
+    refresh(&mut rt);
+    assert!(
+        texts(&rt).iter().any(|text| text == "Dax"),
+        "first name has focus"
+    );
+    tap(&mut rt, "names-cancel");
+    open(&mut rt);
+    rt.paste("Dax");
+    refresh(&mut rt);
+    tap(&mut rt, "names-save");
+    assert!(rt.find("names-field-0").is_none());
+
+    rt.state.settings.labs.name_speakers = false;
+    refresh(&mut rt);
+    tap(&mut rt, "meeting-more");
+    assert!(!texts(&rt).iter().any(|text| text == "Name speakers…"));
+}
+
 /// Rename is in the detail's ⋯ menu.
 fn rename(rt: &mut Runtime<Ui>) {
     tap(rt, "meeting-more");
@@ -2729,6 +2769,7 @@ fn platform_goldens() {
             "mac-settings",
             "mac-input-source-models",
             "meetings",
+            "meetings-speaker-names",
             "meetings-settings",
             "meetings-off",
             "meetings-recording",

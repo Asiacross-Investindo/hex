@@ -127,7 +127,15 @@ struct FeedWorker {
 
 struct CachedMeeting {
     source: std::sync::Arc<crate::meeting::query::Meeting>,
+    content: Content,
+}
+
+/// What a meeting's row takes from its transcript, kept until the transcript
+/// or its manifest changes.
+#[derive(Clone)]
+struct Content {
     transcript: Transcript,
+    names: Option<std::sync::Arc<crate::meeting::speaker_names::Snapshot>>,
     chapters: std::sync::Arc<[Chapter]>,
 }
 
@@ -160,24 +168,23 @@ impl MeetingScanner {
             .meetings
             .iter()
             .map(|meeting| {
-                let (transcript, chapters) = match self.cached.get(&meeting.id) {
+                let content = match self.cached.get(&meeting.id) {
                     Some(hit) if std::sync::Arc::ptr_eq(&hit.source, meeting) => {
-                        (hit.transcript.clone(), std::sync::Arc::clone(&hit.chapters))
+                        hit.content.clone()
                     }
                     _ => {
-                        let (transcript, chapters) = pane_content(meeting, now_ms);
+                        let content = pane_content(meeting, now_ms);
                         self.cached.insert(
                             meeting.id.clone(),
                             CachedMeeting {
                                 source: std::sync::Arc::clone(meeting),
-                                transcript: transcript.clone(),
-                                chapters: std::sync::Arc::clone(&chapters),
+                                content: content.clone(),
                             },
                         );
-                        (transcript, chapters)
+                        content
                     }
                 };
-                pane_meeting_with(meeting, root, now_ms, transcript, chapters)
+                pane_meeting_with(meeting, root, now_ms, content)
             })
             .collect())
     }
@@ -240,10 +247,7 @@ impl MeetingFeed {
     }
 }
 
-fn pane_content(
-    meeting: &crate::meeting::query::Meeting,
-    now_ms: u64,
-) -> (Transcript, std::sync::Arc<[Chapter]>) {
+fn pane_content(meeting: &crate::meeting::query::Meeting, now_ms: u64) -> Content {
     let transcript = if meeting.entries.is_empty() && !meeting.warnings.is_empty() {
         Transcript::Unavailable(meeting.warnings.join("\n"))
     } else {
@@ -260,7 +264,23 @@ fn pane_content(
         })
         .collect::<Vec<_>>()
         .into();
-    (transcript, chapters)
+    // Only a finished meeting's published transcript can be named.
+    let finished = meeting.status == crate::meeting::MeetingStatus::Complete
+        && meeting.source == crate::meeting::query::TranscriptSource::Final;
+    let names = finished
+        .then(|| {
+            crate::meeting::speaker_names::Snapshot::new(
+                &meeting.manifest.speakers,
+                &meeting.entries,
+            )
+        })
+        .flatten()
+        .map(std::sync::Arc::new);
+    Content {
+        transcript,
+        names,
+        chapters,
+    }
 }
 
 /// A stored meeting as the pane shows it.
@@ -270,16 +290,14 @@ fn pane_meeting(
     root: &std::path::Path,
     now_ms: u64,
 ) -> Meeting {
-    let (transcript, chapters) = pane_content(meeting, now_ms);
-    pane_meeting_with(meeting, root, now_ms, transcript, chapters)
+    pane_meeting_with(meeting, root, now_ms, pane_content(meeting, now_ms))
 }
 
 fn pane_meeting_with(
     meeting: &crate::meeting::query::Meeting,
     root: &std::path::Path,
     now_ms: u64,
-    transcript: Transcript,
-    chapters: std::sync::Arc<[Chapter]>,
+    content: Content,
 ) -> Meeting {
     use crate::meeting::MeetingStatus;
     let manifest = &meeting.manifest;
@@ -326,7 +344,8 @@ fn pane_meeting_with(
         notes_error: manifest.notes_error.clone(),
         live_error: manifest.live_transcription_error.clone(),
         microphone_warning: manifest.microphone.warning,
-        transcript,
+        transcript: content.transcript,
+        names: content.names,
         imported: manifest.imported,
         // Sections come from the transcript lines, not the merged turns, as
         // the menu bar and `hex meetings show --chapter` read them.
@@ -336,7 +355,7 @@ fn pane_meeting_with(
             })
             .filter(|retention| retention.max_age_ms().is_some())
             .map(crate::app_settings::MeetingRetention::label),
-        chapters,
+        chapters: content.chapters,
     }
 }
 

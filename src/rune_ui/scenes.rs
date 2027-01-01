@@ -981,6 +981,7 @@ pub(super) const SCENES: &[Scene] = &[
         ui.meetings.rename = TextEdit::new("Arcade launch plan");
         ui.pane = Pane::Meetings;
     }),
+    ("meetings-speaker-names", meetings::speaker_names::scene),
     // Labs › Meeting tags: the list filtered to one tag, and the selected
     // recording's tag editor suggesting a tag from another recording.
     ("meetings-tags", |ui| {

@@ -95,6 +95,7 @@ impl MeetingsPane {
             live_error: None,
             microphone_warning: None,
             transcript: Transcript::loaded(Vec::new()),
+            names: None,
             chapters: Vec::new().into(),
             imported: false,
             kept_for: Some("7 days"),
@@ -159,6 +160,49 @@ impl MeetingsPane {
             selected: Some("preview-notes".into()),
             ..Self::default()
         }
+    }
+
+    /// Gives the meeting with notes two voices and a name from the call app.
+    pub(super) fn name_fixture_speakers(&mut self) {
+        use crate::meeting::{
+            MeetingSource, NameSource, SpeakerName, Speakers, TranscriptEntry, VoiceCluster,
+        };
+        let notes = self.meetings.iter_mut().find(|m| m.id == "preview-notes");
+        let Some(notes) = notes else {
+            return;
+        };
+        let mut table = Speakers::default();
+        let mut ids = [1, 2].map(|number| {
+            table.add_voice(VoiceCluster::numbered(number).expect("voices count from 1"))
+        });
+        let shown = SpeakerName::parse("Adam's iPhone").expect("a name");
+        let shown = table.add(shown, NameSource::CallApp);
+        let entries = notes
+            .turns()
+            .iter()
+            .filter(|turn| !turn.mine)
+            .map(|turn| {
+                let mut line = TranscriptEntry::new(
+                    MeetingSource::System,
+                    turn.start_ms,
+                    turn.start_ms + 1_000,
+                    turn.text.clone(),
+                );
+                // The two voices alternate; the last line is the phone's.
+                ids.reverse();
+                line.speaker = Some(
+                    if turn.start_ms > 90_000 {
+                        &shown
+                    } else {
+                        &ids[0]
+                    }
+                    .clone(),
+                );
+                line
+            })
+            .collect::<Vec<_>>();
+        notes.names =
+            crate::meeting::speaker_names::Snapshot::new(&table, &entries).map(std::sync::Arc::new);
     }
 
     /// The fixture with recordings from more call services: a Zoom call, a

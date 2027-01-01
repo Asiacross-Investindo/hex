@@ -8,6 +8,9 @@ use crate::meeting::{Label, MeetingSource, Tracks};
 const SOURCE_ICON: f32 = 14.0;
 
 pub(super) fn detail(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>) -> El {
+    if let Some(editor) = speaker_names::panel(ui, p, meeting) {
+        return editor;
+    }
     let pane = &ui.meetings;
     let active = meeting.status.is_active();
     let copied = |what: &str| pane.copied(&meeting.id, what);
@@ -160,6 +163,7 @@ pub(super) fn detail(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>) 
     for (key, title, error) in errors.into_iter().flatten() {
         body = body.child(error_panel(p, key, title, error, Tone::Danger));
     }
+    body = body.children(speaker_names::notice(ui, p, meeting));
     if let Some(again) = super::again::panel(ui, p, meeting, layer) {
         body = body.child(again);
     }
@@ -335,6 +339,15 @@ pub(super) fn overflow(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>
             ui.open = None;
             start_rename(ui, id.clone());
         }));
+        items += 1;
+    }
+    if speaker_names::offered(ui, meeting) {
+        let id = meeting.id.clone();
+        menu = menu.item(MenuItem::new(tr("Name speakers…")).on_select_tx(
+            move |ui: &mut Ui, tx: &mut Tx| {
+                speaker_names::open(ui, tx, &id);
+            },
+        ));
         items += 1;
     }
     if let Some(summary) = meeting.summary.clone() {
@@ -554,17 +567,22 @@ impl Turn {
         Label::of_speaker(source, self.name.as_ref(), self.voice.as_ref(), tracks)
     }
 
-    /// The label in the interface's language. A person's name is shown as
-    /// the call showed it; an unnamed voice cluster translates `Speaker {}`.
+    /// The label in the interface's language.
     pub(in crate::rune_ui) fn speaker(&self, imported: bool) -> std::borrow::Cow<'_, str> {
-        match self.label(imported) {
-            Label::You => std::borrow::Cow::Borrowed(tr("You")),
-            Label::Them => std::borrow::Cow::Borrowed(tr("Them")),
-            Label::Speaker => std::borrow::Cow::Borrowed(tr("Speaker")),
-            Label::Named(name) => std::borrow::Cow::Borrowed(name.as_str()),
-            Label::Voice(voice) => {
-                std::borrow::Cow::Owned(tr_fill("Speaker {}", &voice.number().to_string()))
-            }
+        label_text(self.label(imported))
+    }
+}
+
+/// A label in the interface's language. A person's name is shown as it is;
+/// an unnamed voice cluster translates `Speaker {}`.
+pub(super) fn label_text(label: Label<'_>) -> std::borrow::Cow<'_, str> {
+    match label {
+        Label::You => std::borrow::Cow::Borrowed(tr("You")),
+        Label::Them => std::borrow::Cow::Borrowed(tr("Them")),
+        Label::Speaker => std::borrow::Cow::Borrowed(tr("Speaker")),
+        Label::Named(name) => std::borrow::Cow::Borrowed(name.as_str()),
+        Label::Voice(voice) => {
+            std::borrow::Cow::Owned(tr_fill("Speaker {}", &voice.number().to_string()))
         }
     }
 }

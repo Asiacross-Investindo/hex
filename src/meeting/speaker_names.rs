@@ -9,20 +9,19 @@ use std::path::Path;
 
 use color_eyre::eyre::eyre;
 
-use super::speakers::SpeakerId;
+use super::speakers::Speaker;
 use super::write::MeetingWrite;
 use super::write::markdown::{RewriteOutcome, RewritePolicy, rewrite};
 use super::{
-    FINAL_PENDING_FILE, MeetingManifest, MeetingSource, MeetingStatus, SpeakerName, Speakers,
-    TranscriptEntry, final_transcript_exists, meeting_is_active, write_manifest,
+    FINAL_PENDING_FILE, Label, MeetingManifest, MeetingSource, MeetingStatus, SpeakerName,
+    Speakers, TranscriptEntry, final_transcript_exists, meeting_is_active, write_manifest,
 };
 
 /// A speaker the user can name.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Nameable {
-    id: SpeakerId,
-    /// What the speaker is called without a typed name.
-    pub label: String,
+    /// Them, as they are without a typed name.
+    untyped: Speaker,
     /// The name the user typed earlier.
     pub typed: Option<SpeakerName>,
     /// Something they said, to tell who it is.
@@ -80,8 +79,7 @@ impl Snapshot {
                         && entry.speaker.as_ref() == Some(&speaker.id)
                 });
                 Some(Nameable {
-                    id: speaker.id.clone(),
-                    label: speaker.untyped_label().to_owned(),
+                    untyped: speaker.untyped(),
                     typed: speaker.typed_name().cloned(),
                     sample: Sample::of(said)?,
                 })
@@ -127,7 +125,7 @@ impl Snapshot {
                 }
             };
             for (speaker, name) in self.speakers.iter().zip(names) {
-                manifest.speakers.rename(&speaker.id, name.clone());
+                manifest.speakers.rename(&speaker.untyped.id, name.clone());
             }
             super::markdown::write_folder_transcript(directory, manifest, &entries)?;
             // The names are saved before the export changes, so a crash here
@@ -163,6 +161,13 @@ impl Snapshot {
             return Err(NotSaved::Changed);
         }
         Ok(entries)
+    }
+}
+
+impl Nameable {
+    /// What the speaker is called without a typed name.
+    pub fn label(&self) -> Label<'_> {
+        self.untyped.label()
     }
 }
 

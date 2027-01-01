@@ -191,9 +191,23 @@ impl fmt::Debug for VoiceCluster {
 #[serde(try_from = "String", into = "String")]
 pub struct SpeakerName(String);
 
+/// Why text can't be a speaker's name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NameProblem {
+    /// Nothing that draws is left once it is cleaned.
+    Nothing,
+    /// It is one of Hex's own labels.
+    Reserved,
+}
+
 impl SpeakerName {
     /// Cleans text someone else chose. `None` when nothing usable is left.
     pub fn parse(shown: &str) -> Option<Self> {
+        Self::check(shown).ok()
+    }
+
+    /// Cleans text someone chose, or says why it can't be a name.
+    pub fn check(shown: &str) -> Result<Self, NameProblem> {
         let visible = shown
             .chars()
             .map(|character| {
@@ -209,8 +223,13 @@ impl SpeakerName {
         let spaced = visible.split_whitespace().collect::<Vec<_>>().join(" ");
         let name = spaced.chars().take(NAME_CHARS).collect::<String>();
         let name = name.trim_end();
-        (!name.is_empty() && !draws_nothing(name) && !is_reserved_speaker_label(name))
-            .then(|| Self(name.to_owned()))
+        if draws_nothing(name) {
+            Err(NameProblem::Nothing)
+        } else if is_reserved_speaker_label(name) {
+            Err(NameProblem::Reserved)
+        } else {
+            Ok(Self(name.to_owned()))
+        }
     }
 
     pub fn as_str(&self) -> &str {
