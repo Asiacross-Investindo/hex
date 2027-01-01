@@ -493,6 +493,16 @@ pub(in crate::meeting) fn name_transcript_timed(
     entry_words: &[Vec<WordTiming>],
     live: Option<LiveCarryover>,
 ) -> Vec<TranscriptEntry> {
+    if let Some(entries) = super::in_person::separate(
+        directory,
+        manifest,
+        &entries,
+        entry_words,
+        crate::labs::in_person_speakers(),
+        None,
+    ) {
+        return entries;
+    }
     name_transcript_fused(
         directory,
         manifest,

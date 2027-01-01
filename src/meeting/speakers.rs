@@ -47,6 +47,7 @@ mod evidence;
 mod fbank;
 mod floor;
 mod handoff;
+mod in_person;
 mod joined;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod meet;
