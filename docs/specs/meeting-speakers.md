@@ -71,6 +71,37 @@ stops for a new decision.
 - **S0.4** Thresholds may be tuned for the microphone track, but online results must not
   change. If tuning can't pass, stop and report. Another model is a new decision.
 
+**Measured 2027-01-01, on public recordings only.** The gate is still open: it needs the
+consented room recordings. Three AMI meetings (CC BY 4.0) of four people, one channel of
+a table microphone array, transcribed with Whisper Large v3 Turbo:
+
+  | As shipped | Right | Wrong | Unknown | Voices |
+  |---|---|---|---|---|
+  | ES2004a | 54.9% | 11.0% | 34.0% | 3 for 4 (1 extra, 2 missing) |
+  | IS1009a | 16.2% | 2.2% | 81.6% | 2 for 4 (0 extra, 2 missing) |
+  | TS3003a | 0.0% | 0.0% | 100.0% | 0 for 4 (0 extra, 4 missing) |
+
+  | Microphone thresholds | Right | Wrong | Unknown | Voices |
+  |---|---|---|---|---|
+  | ES2004a | 69.4% | 7.0% | 23.6% | 5 for 4 (1 extra, 0 missing) |
+  | IS1009a | 76.4% | 4.2% | 19.4% | 5 for 4 (1 extra, 0 missing) |
+  | TS3003a | 64.7% | 10.3% | 25.0% | 3 for 4 (1 extra, 2 missing) |
+
+- None passes. The thresholds were chosen on the first two meetings; the third was held
+  out and does worst.
+- They are: half-window similarity 0.40 (was 0.60), score margins 0.16 (was 0.04 to
+  0.06), and "ambiguous" merges below 1.5 times the spread (was 2.0). They were tried in
+  a throwaway copy, and the product is unchanged.
+- The purity check is what fails first: 0.60 rejects most single-person room speech.
+- The voice model alone, given windows of one person and told who the others were, picked
+  the right person for 92%, 94% and 72% of them. TS3003a may be beyond this model.
+- The speech model matters as much. Parakeet Unified put only 50 to 64% of the speech in
+  any line, so 80% was out of reach whatever the diarizer did. Whisper put 95% in lines,
+  where perfect labels would score about 93%.
+- "Right" counts naming any one of the people talking at once.
+
+To repeat it, see `src/meeting/speakers/diarize/room_replay_tests.rs`.
+
 ### Stage 1: speaker names
 
 - **N1** A finished meeting's menu has **Name speakers…**, behind a new lab, *Name
