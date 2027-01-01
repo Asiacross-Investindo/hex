@@ -386,7 +386,7 @@ fn run(
         return Err(eyre!("cancelled"));
     }
     let mut manifest = read_manifest(directory)?;
-    let mut named = manifest.clone();
+    let mut named = start_over(&manifest);
     // Naming adds its own warning to the new transcript's.
     named.warnings = fresh.warnings;
     let entries = super::speakers::name_transcript_timed(
@@ -414,6 +414,15 @@ fn run(
     };
     swap(directory, &mut manifest, &entries, state)?;
     Ok(manifest)
+}
+
+/// What the new transcript's speakers are worked out from. The names the
+/// user typed stay with the old one: a number can be someone else in a new
+/// transcript.
+fn start_over(manifest: &MeetingManifest) -> MeetingManifest {
+    let mut manifest = manifest.clone();
+    manifest.speakers.forget_typed();
+    manifest
 }
 
 /// What belongs to one transcript besides its lines: what was generated
