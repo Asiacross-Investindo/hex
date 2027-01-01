@@ -483,6 +483,40 @@ mod tests {
         assert_eq!(turns[1].name, None);
     }
 
+    #[test]
+    fn a_renamed_meeting_shows_and_copies_its_names_and_keeps_its_lines() {
+        let call = crate::meeting::speaker_names::tests::Call::named("pane");
+        let meeting = crate::meeting::query::Library::new(&call.base)
+            .meeting(&call.id())
+            .unwrap();
+        let pane = pane_meeting(&meeting, &call.base, crate::desktop::events::now_ms());
+        let Transcript::Loaded { turns, .. } = &pane.transcript else {
+            panic!("the call has a transcript");
+        };
+        let shown = turns
+            .iter()
+            .map(|turn| {
+                (
+                    turn.speaker(false).into_owned(),
+                    turn.mine,
+                    turn.entries.len(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let turn = |name: &str, mine, lines| (name.to_owned(), mine, lines);
+        assert_eq!(
+            shown,
+            [
+                turn("Ben", true, 1),
+                turn("Ana Ruiz", false, 1),
+                turn("Ana Ruiz", false, 1),
+                // Two saved speakers, one turn, and both lines to select.
+                turn("Priya", false, 2),
+            ]
+        );
+        assert_eq!(pane.names.unwrap().speakers.len(), 4);
+    }
+
     fn wait_for_poll(feed: &mut MeetingFeed) -> Option<Result<Vec<Meeting>, String>> {
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {

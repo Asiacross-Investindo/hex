@@ -13,22 +13,26 @@ fn name(shown: &str) -> Option<SpeakerName> {
 }
 
 /// A finished call in its own folder: voice 1, voice 2 and a call-app name.
-struct Call {
-    base: PathBuf,
+pub(crate) struct Call {
+    /// The application folder, holding `meetings/`.
+    pub(crate) root: PathBuf,
+    /// The meetings folder.
+    pub(crate) base: PathBuf,
     directory: PathBuf,
     export: PathBuf,
 }
 
 impl Drop for Call {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.base);
+        let _ = fs::remove_dir_all(&self.root);
     }
 }
 
 impl Call {
     fn new(test: &str) -> Self {
         let id = format!("names-{test}-{}", std::process::id());
-        let base = std::env::temp_dir().join(format!("hex-{id}"));
+        let root = std::env::temp_dir().join(format!("hex-{id}"));
+        let base = root.join("meetings");
         let directory = base.join(&id);
         fs::create_dir_all(&directory).unwrap();
         let mut manifest: MeetingManifest = serde_json::from_str(include_str!(
@@ -54,7 +58,7 @@ impl Call {
             said(Some(&one), 5, "Yes."),
             said(Some(&one), 9, "I finished the migration on Friday."),
             said(Some(&two), 20, "Great."),
-            said(Some(&shown), 30, "Hello."),
+            said(Some(&shown), 22, "Hello."),
         ];
         meeting::publish_transcript_files(&directory, &manifest, &entries).unwrap();
         let export = base.join("Meeting.md");
@@ -73,10 +77,28 @@ impl Call {
         manifest.export_sha256 = file_sha256(&export);
         write_manifest(&directory, &manifest).unwrap();
         Self {
+            root,
             base,
             directory,
             export,
         }
+    }
+
+    /// The call once `You` is Ben, voice 1 is Ana, and both voice 2 and the
+    /// call app's name are Priya: every output must read it the same way.
+    pub(crate) fn named(test: &str) -> Self {
+        let call = Self::new(test);
+        let names = ["Ana Ruiz", "Priya", "priya", "Ben"].map(name);
+        call.snapshot().save_in(&call.directory, &names).unwrap();
+        call
+    }
+
+    pub(crate) fn id(&self) -> String {
+        self.manifest().id
+    }
+
+    pub(crate) fn files(&self) -> [String; 2] {
+        [self.read("transcript.md"), self.exported()]
     }
 
     fn manifest(&self) -> MeetingManifest {
@@ -125,7 +147,7 @@ fn a_snapshot_lists_who_spoke_with_their_label_typed_name_and_longest_line() {
         (
             "Priya's iPhone".to_owned(),
             None,
-            30_000,
+            22_000,
             "Hello.".to_owned(),
         ),
         ("You".to_owned(), None, 1_000, "Shall we start?".to_owned()),
@@ -308,7 +330,7 @@ fn you_can_be_named_and_them_only_while_nobody_was_separated() {
         call.read("transcript.md")
             .contains("**00:01 Ana**  Shall we start?")
     );
-    assert!(call.read("transcript.md").contains("**00:30 Ben**  Hello."));
+    assert!(call.read("transcript.md").contains("**00:22 Ben**  Hello."));
     assert!(call.exported().contains("**Ana** · 00:01"));
     let meeting = Library::new(&call.base).meeting(&manifest.id).unwrap();
     assert_eq!(meeting.nameable().unwrap(), call.snapshot());

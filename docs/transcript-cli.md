@@ -126,7 +126,10 @@ not by word timings: SRT numbers its cues, uses `HH:MM:SS,mmm` times, and
 prefixes the text `You:` or `Them:`; VTT starts with `WEBVTT`, uses
 `HH:MM:SS.mmm` times and `<v You>`/`<v Them>` voice tags, and escapes `&`, `<`,
 and `>`. A remote entry whose speaker the meeting has named carries that name
-in place of `Them` (macOS and Windows, `meetings.speaker_names`, Slack huddles). An end before its start is clamped to the start, entries with no text
+in place of `Them` (macOS and Windows, `meetings.speaker_names`, Slack huddles),
+a voice nobody named is `Speaker 1`, `Speaker 2`, … (Labs › Speaker diarization),
+and a name the user typed in the Meetings pane (Labs › Name speakers) replaces
+any of them, `You` included. Every other output uses the same labels. An end before its start is clamped to the start, entries with no text
 are skipped, and blank lines and `-->` are removed from the text so a cue
 can't break.
 
@@ -209,7 +212,7 @@ is omitted unless Labs › Keep recordings still holds the entry's audio file,
 is omitted without `--from` or `--to`, `chapters`, which is omitted when a
 meeting has none, `chapter`, which is omitted without `--chapter`, and a
 meeting's `speakers` and an entry's `speaker`, which are omitted unless the
-meeting has named speakers (macOS and Windows, `meetings.speaker_names`), and a
+meeting has named or voice-separated speakers, and a
 meeting's `tags`, which is omitted while Labs › Meeting tags is off. `yearly`
 is always present in `hex history stats` output, which refuses while Labs ›
 Dictation stats is off.
@@ -272,11 +275,13 @@ type Meeting = {
   in_progress: boolean
   transcript_source: "final" | "rolling" | "missing" // older builds also reported "draft"
   warnings: string[]
-  speakers?: { // only when the meeting has named or voice-clustered speakers (meetings.speaker_names or Labs › Speaker diarization)
+  speakers?: { // only when the meeting has named or voice-clustered speakers (meetings.speaker_names, Labs › Speaker diarization or Labs › Name speakers); speakers the user gave one name are listed once
     id: string // per meeting, short and opaque ("s1"); never a call app's user id
-    name: string // cleaned participant name, or "Speaker 1", "Speaker 2", … when separated by voice
-    voice?: number // 1-based anonymous voice cluster number when separated by voice
-    from: "call_app" | "calendar" | "user" | "voice"
+    name: string // cleaned name, or "Speaker 1", "Speaker 2", … when separated by voice and not named
+    voice?: number // 1-based voice cluster number when separated by voice
+    from: "call_app" | "calendar" | "user" | "voice" // "user": typed in the Meetings pane
+    earlier?: { name: string; from: "call_app" | "calendar" } // the name a typed one replaced
+    track?: "microphone" | "system" // the name was typed for everyone on this track: You or Them
   }[]
   tags?: string[] // only while Labs › Meeting tags is on; [] when untagged
 }
@@ -298,7 +303,7 @@ type MeetingShow = {
     start_ms: number // relative to the meeting start
     end_ms: number
     text: string
-    speaker?: string // a speakers[].id on a remote entry; omitted when Hex is not sure who spoke
+    speaker?: string // a speakers[].id; omitted when Hex is not sure who spoke, and on a microphone entry unless the user named You
   }[]
 }
 type Chapter = {

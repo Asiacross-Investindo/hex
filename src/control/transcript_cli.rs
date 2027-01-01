@@ -963,5 +963,8 @@ fn write_json(out: &mut impl Write, value: &impl Serialize) -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "transcript_cli_speaker_tests.rs"]
+mod speaker_tests;
+#[cfg(test)]
 #[path = "transcript_cli_tests.rs"]
 mod tests;

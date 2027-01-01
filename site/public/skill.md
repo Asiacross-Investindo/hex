@@ -52,8 +52,10 @@ hex meetings show latest --srt > call.srt
   only its transcript so far.
 - Transcripts are speech recognition, so words can be misheard. Search is
   stemmed and fuzzy; quote a phrase to require it exactly.
-- Speakers are `You` (the microphone) and `Them` (system audio). Remote
-  speakers are not separated.
+- Speakers are `You` (the microphone) and `Them` (system audio), unless a
+  meeting separated or named them. Then lines say a name, or `Speaker 1`,
+  `Speaker 2`, … for a voice nobody has named, and a leftover `Them` is someone
+  Hex could not tell apart.
 - Notes are a stored title and at most two sentences. Decisions and action items
   are in the transcript, not the notes.
 - Every command takes `--json`, for a stable shape. Output is versioned.
