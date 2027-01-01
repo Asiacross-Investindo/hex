@@ -13,6 +13,9 @@ pub(in crate::meeting) enum RewritePolicy {
     /// Replace a complete generated document only while Hex still owns it.
     /// An absent file can be created, but is rechecked before publication too.
     WholeFileIfOwned,
+    /// Update a file only while it is there and Hex still owns it. One the
+    /// user removed is not put back.
+    ExistingFileIfOwned,
     /// Merge Hex headings/blocks into an existing, possibly user-edited file.
     /// Such a merge must not acquire ownership of the user's document.
     MergeKnownSections,
@@ -39,6 +42,7 @@ pub(in crate::meeting) fn rewrite(
         RewritePolicy::WholeFileIfOwned if observed.is_some() && !owned => {
             return Ok(RewriteOutcome::NotOwned);
         }
+        RewritePolicy::ExistingFileIfOwned if !owned => return Ok(RewriteOutcome::NotOwned),
         RewritePolicy::MergeKnownSections if observed.is_none() => {
             return Err(eyre!("the Markdown file is missing"));
         }

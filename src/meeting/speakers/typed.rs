@@ -58,6 +58,20 @@ impl Speakers {
 }
 
 impl Speaker {
+    /// The name the user typed, if they did.
+    pub(in crate::meeting) fn typed_name(&self) -> Option<&SpeakerName> {
+        self.name.as_ref().filter(|_| self.from == NameSource::User)
+    }
+
+    /// What the speaker is called without a typed name.
+    pub(in crate::meeting) fn untyped_label(&self) -> &str {
+        match (&self.earlier, &self.voice) {
+            (Some(earlier), _) => earlier.name.as_str(),
+            (None, Some(voice)) if self.from == NameSource::User => voice.as_str(),
+            _ => self.display_str(),
+        }
+    }
+
     /// Takes a typed name away. A row with nothing under it keeps its name.
     fn restore(&mut self) {
         if self.from != NameSource::User {

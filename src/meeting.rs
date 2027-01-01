@@ -80,6 +80,9 @@ pub mod retranscribe;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod runtime;
 pub(crate) mod seen_calls;
+// The speaker name editor is its only caller.
+#[allow(dead_code)]
+pub(crate) mod speaker_names;
 mod speakers;
 pub(crate) mod sweep;
 pub mod tags;
@@ -1009,7 +1012,6 @@ pub(super) fn publish_transcript_files(
     manifest: &MeetingManifest,
     entries: &[TranscriptEntry],
 ) -> Result<()> {
-    let labels = Labels::by_track(&manifest.speakers);
     let ndjson_temporary = directory.join("transcript.ndjson.tmp");
     let markdown_temporary = directory.join("transcript.md.tmp");
     let written = (|| -> Result<()> {
@@ -1017,11 +1019,10 @@ pub(super) fn publish_transcript_files(
         let mut markdown = BufWriter::new(File::create(&markdown_temporary)?);
         set_owner_only(&ndjson_temporary, false)?;
         set_owner_only(&markdown_temporary, false)?;
-        writeln!(markdown, "# {}\n", display_title(manifest))?;
+        markdown.write_all(markdown::folder_transcript(manifest, entries).as_bytes())?;
         for entry in entries {
             serde_json::to_writer(&mut ndjson, entry)?;
             ndjson.write_all(b"\n")?;
-            writeln!(markdown, "{}", markdown::folder_line(labels, entry))?;
         }
         ndjson.flush()?;
         markdown.flush()?;
