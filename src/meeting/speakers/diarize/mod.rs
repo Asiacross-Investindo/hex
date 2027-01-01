@@ -343,7 +343,6 @@ pub(in crate::meeting::speakers) fn diarize_final(
 /// are worked out. Every rule for remote speech then holds for the room, and
 /// what the computer played is what no voice is learned from. Nothing is
 /// carried over from the call's track: not its cached audio, nor its speakers.
-#[cfg_attr(not(test), expect(dead_code, reason = "the in-person lab comes next"))]
 pub(in crate::meeting::speakers) fn diarize_room(
     directory: &Path,
     meeting_id: &str,

@@ -4,13 +4,15 @@ use std::fs;
 use std::path::Path;
 
 use super::super::Speakers;
+use super::super::in_person::{self, in_one_room};
 use super::super::names::Named;
+use super::budget_tests::FORCED_BUDGET;
 use super::tests::{
-    AudioSpan, VOICE_1, VOICE_2, VOICE_3, span, sys, temp_folder, write_synthetic_onnx,
-    write_system_wav,
+    AudioSpan, VOICE_1, VOICE_2, VOICE_3, base_manifest, span, sys, temp_folder,
+    write_synthetic_onnx, write_system_wav,
 };
-use super::{FinalPass, diarize_room};
-use crate::meeting::{MeetingSource, TranscriptEntry};
+use super::{CUT_SHORT_WARNING, DIARIZER_VERSION, FinalPass, diarize_room};
+use crate::meeting::{MeetingManifest, MeetingSource, TranscriptEntry};
 
 fn mic(start_ms: u64, end_ms: u64) -> TranscriptEntry {
     TranscriptEntry::new(
@@ -113,4 +115,106 @@ fn one_voice_or_no_recording_leaves_the_lines_alone() {
     assert_eq!(pass, FinalPass::Finished);
     assert!(named.entries == entries && named.speakers.is_empty());
     fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The final pass with the lab on or off, and what readers then see each of
+/// its lines called.
+fn finish(
+    directory: &Path,
+    manifest: &mut MeetingManifest,
+    entries: &[TranscriptEntry],
+    lab_on: bool,
+) -> Option<Vec<String>> {
+    let model = directory.join("model.onnx");
+    write_synthetic_onnx(&model);
+    let entries = in_person::separate(directory, manifest, entries, &[], lab_on, Some(&model))?;
+    let labels = manifest.labels();
+    Some(
+        entries
+            .iter()
+            .map(|line| labels.of(line).to_string())
+            .collect(),
+    )
+}
+
+#[test]
+fn a_meeting_in_one_room_is_recorded_as_one_and_numbers_everyone() {
+    let dir = temp_folder("room-finish");
+    let (spans, mut entries, end) = turns(&[VOICE_1, VOICE_2], 4);
+    entries.push(mic(end, end + 400));
+    write_system_wav(&dir.join("microphone.wav"), end + 1_000, &spans);
+    let mut manifest = base_manifest(false);
+    let labels = finish(&dir, &mut manifest, &entries, true).unwrap();
+    assert_eq!(labels[..8], ["Speaker 1", "Speaker 2"].repeat(4));
+    assert_eq!(labels[8], "Speaker", "unsure is never the person recording");
+    assert!(manifest.in_person && manifest.warnings.is_empty());
+    assert_eq!(manifest.diarizer_version, Some(DIARIZER_VERSION));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What a re-transcription starts from was in one room; the new transcript is
+/// one only when it says so itself.
+#[test]
+fn one_voice_a_call_or_the_lab_off_is_no_meeting_in_one_room() {
+    let dir = temp_folder("room-not");
+    let (spans, entries, end) = turns(&[VOICE_1, VOICE_2], 4);
+    let wav = dir.join("microphone.wav");
+    write_system_wav(&wav, end, &spans);
+    let room = MeetingManifest {
+        in_person: true,
+        ..base_manifest(false)
+    };
+    let unchanged = |mut manifest: MeetingManifest, entries: &[TranscriptEntry], lab_on| {
+        assert!(finish(&dir, &mut manifest, entries, lab_on).is_none());
+        assert!(!manifest.in_person && manifest.speakers.is_empty());
+        assert!(manifest.diarizer_version.is_none() && manifest.warnings.is_empty());
+    };
+    unchanged(room.clone(), &entries, false);
+    let call = MeetingManifest {
+        app: Some("Zoom".into()),
+        ..room.clone()
+    };
+    unchanged(call, &entries, true);
+    let (spans, entries, end) = turns(&[VOICE_1], 8);
+    write_system_wav(&wav, end, &spans);
+    unchanged(room, &entries, true);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_room_cut_short_warns_like_a_call() {
+    let dir = temp_folder("room-budget");
+    let (spans, entries, end) = turns(&[VOICE_1, VOICE_2], 4);
+    write_system_wav(&dir.join("microphone.wav"), end, &spans);
+    let mut manifest = base_manifest(false);
+    FORCED_BUDGET.set(Some(std::time::Duration::ZERO));
+    let labels = finish(&dir, &mut manifest, &entries, true);
+    FORCED_BUDGET.set(None);
+    assert!(labels.is_none());
+    assert_eq!(manifest.warnings, [CUT_SHORT_WARNING]);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_recording_is_in_one_room_without_a_call_app_or_much_from_the_computer() {
+    let recorded = base_manifest(false);
+    let with_system = |ms: u64| {
+        let mut entries = vec![mic(0, 95_000)];
+        entries.extend((ms > 0).then(|| sys(20_000, 20_000 + ms, "From a video.")));
+        entries
+    };
+    assert!(in_one_room(&recorded, &with_system(0)));
+    assert!(in_one_room(&recorded, &with_system(5_000)), "5% is allowed");
+    assert!(!in_one_room(&recorded, &with_system(5_001)));
+    let mut blank = with_system(0);
+    blank.push(sys(0, 95_000, "  "));
+    assert!(in_one_room(&recorded, &blank), "a blank line is no speech");
+
+    assert!(!in_one_room(&base_manifest(true), &with_system(0)));
+    let call = MeetingManifest {
+        app: Some("Zoom".into()),
+        ..recorded.clone()
+    };
+    assert!(!in_one_room(&call, &with_system(0)));
+    assert!(!in_one_room(&recorded, &[]), "nobody spoke");
 }
