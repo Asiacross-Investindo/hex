@@ -92,6 +92,10 @@ pub struct MeetingNotes {
     /// before Hex recorded it have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written_by: Option<NotesWriter>,
+    /// The user named speakers after this was written, so it may still call
+    /// them what they were called then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub names_changed: bool,
 }
 
 impl MeetingNotes {
@@ -431,6 +435,7 @@ impl MeetingNotes {
             excerpt_chars: summary.excerpt_chars,
             transcript_chars: summary.transcript_chars,
             written_by: summary.notes.written_by,
+            names_changed: false,
         }
     }
 }

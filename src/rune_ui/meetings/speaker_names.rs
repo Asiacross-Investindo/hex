@@ -125,9 +125,14 @@ fn save(ui: &mut Ui) {
     let started = std::thread::Builder::new()
         .name("meeting-speaker-names".into())
         .spawn(move || {
-            let _ = sender.send(snapshot.save(&id, &names));
+            let saved = snapshot.save(&id, &names);
+            let renamed = saved.is_ok();
+            let _ = sender.send(saved);
             if let Some(wake) = wake {
                 wake();
+            }
+            if renamed {
+                crate::meeting::speaker_names::refresh_summary(&id);
             }
         });
     editor.error = None;
@@ -193,6 +198,40 @@ pub(super) fn notice(ui: &Ui, p: Paint, meeting: &Meeting) -> Option<El> {
             Tone::Warning,
         )
     })
+}
+
+/// Under a summary older than the names: that it is, and a way to write it
+/// again.
+pub(super) fn outdated_summary(ui: &Ui, p: Paint, meeting: &Meeting) -> Option<El> {
+    if !meeting.names_changed || meeting.notes_running {
+        return None;
+    }
+    let id = meeting.id.clone();
+    let again = notes_available(ui).then(|| {
+        button(
+            p,
+            "summary-again",
+            tr("Regenerate summary"),
+            ButtonKind::Secondary,
+            move |ui: &mut Ui, _| {
+                ask(ui, MeetingRequest::Summarize(id.clone()));
+            },
+        )
+    });
+    Some(
+        row()
+            .key("summary-outdated")
+            .gap(8.0)
+            .center_y()
+            .child(
+                text(tr("Written before the names changed."))
+                    .key("label")
+                    .font(DESCRIPTION)
+                    .color(p.muted())
+                    .wrap(),
+            )
+            .children(again),
+    )
 }
 
 /// The editor, in place of the detail while it is open for `meeting`.

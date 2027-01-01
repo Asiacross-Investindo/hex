@@ -15,6 +15,7 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("The transcript or its names changed. Cancel and open this again.", ["Transkrypcja lub imiona się zmieniły. Anuluj i otwórz ponownie.", "转写内容或姓名已更改。请取消后重新打开。", "文字起こしまたは名前が変更されました。キャンセルして開き直してください。", "Das Transkript oder seine Namen haben sich geändert. Brich ab und öffne dies erneut.", "La transcripción o sus nombres cambiaron. Cancela y vuelve a abrir esto.", "Транскрипт або імена змінилися. Скасуйте й відкрийте знову."]),
     ("Names saved", ["Imiona zapisane", "姓名已保存", "名前を保存しました", "Namen gespeichert", "Nombres guardados", "Імена збережено"]),
     ("The exported Markdown was edited or removed, so Hex left it alone.", ["Wyeksportowany plik Markdown został zmieniony lub usunięty, więc Hex go nie ruszył.", "导出的 Markdown 已被编辑或移除，因此 Hex 未作改动。", "書き出した Markdown は編集または削除されていたため、Hex は変更しませんでした。", "Das exportierte Markdown wurde bearbeitet oder entfernt, daher hat Hex es nicht angerührt.", "El Markdown exportado se editó o se quitó, así que Hex no lo tocó.", "Експортований Markdown змінено або вилучено, тому Hex його не чіпав."]),
+    ("Written before the names changed.", ["Napisane przed zmianą imion.", "撰写于姓名更改之前。", "名前を変更する前に書かれたものです。", "Vor der Änderung der Namen geschrieben.", "Escrito antes de cambiar los nombres.", "Написано до зміни імен."]),
 ];
 
 #[rustfmt::skip]
@@ -29,6 +30,7 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "La transcription ou ses noms ont changé. Annulez et rouvrez cette vue."),
     ("Names saved", "Noms enregistrés"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "Le Markdown exporté a été modifié ou supprimé, Hex n’y a donc pas touché."),
+    ("Written before the names changed.", "Rédigé avant le changement des noms."),
 ];
 
 #[rustfmt::skip]
@@ -43,6 +45,7 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "A transcrição ou os nomes mudaram. Cancele e abra de novo."),
     ("Names saved", "Nomes salvos"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "O Markdown exportado foi editado ou removido, então o Hex não mexeu nele."),
+    ("Written before the names changed.", "Escrito antes de os nomes mudarem."),
 ];
 
 #[rustfmt::skip]
@@ -57,6 +60,7 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "Расшифровка или имена изменились. Отмените и откройте снова."),
     ("Names saved", "Имена сохранены"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "Экспортированный Markdown изменён или удалён, поэтому Hex его не тронул."),
+    ("Written before the names changed.", "Написано до изменения имён."),
 ];
 
 #[rustfmt::skip]
@@ -71,6 +75,7 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "Az átirat vagy a nevek megváltoztak. Lépj ki, és nyisd meg újra."),
     ("Names saved", "Nevek mentve"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "Az exportált Markdownt szerkesztették vagy eltávolították, ezért a Hex nem nyúlt hozzá."),
+    ("Written before the names changed.", "A nevek módosítása előtt készült."),
 ];
 
 #[rustfmt::skip]
@@ -85,6 +90,7 @@ pub(super) const TURKISH: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "Döküm veya adlar değişti. İptal edip yeniden açın."),
     ("Names saved", "Adlar kaydedildi"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "Dışa aktarılan Markdown düzenlenmiş veya kaldırılmış, bu yüzden Hex ona dokunmadı."),
+    ("Written before the names changed.", "Adlar değişmeden önce yazıldı."),
 ];
 
 #[rustfmt::skip]
@@ -99,6 +105,7 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "La trascrizione o i nomi sono cambiati. Annulla e riapri."),
     ("Names saved", "Nomi salvati"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "Il Markdown esportato è stato modificato o rimosso, quindi Hex non l’ha toccato."),
+    ("Written before the names changed.", "Scritto prima che i nomi cambiassero."),
 ];
 
 #[rustfmt::skip]
@@ -113,4 +120,5 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("The transcript or its names changed. Cancel and open this again.", "Het transcript of de namen zijn gewijzigd. Annuleer en open dit opnieuw."),
     ("Names saved", "Namen opgeslagen"),
     ("The exported Markdown was edited or removed, so Hex left it alone.", "De geëxporteerde Markdown is bewerkt of verwijderd, dus Hex heeft er niets aan gedaan."),
+    ("Written before the names changed.", "Geschreven voordat de namen veranderden."),
 ];
