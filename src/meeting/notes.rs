@@ -975,9 +975,10 @@ fn summarize_with(
     // Read at each generation, so Regenerate summary uses the current list.
     let terms = crate::dictation::vocabulary::terms();
     let started = Instant::now();
+    let view = super::speakers::ReaderView::of(&manifest.speakers, &entries);
     let result = summarize_with_calendar(
-        &entries,
-        Labels::by_track(&manifest.speakers),
+        &view.entries,
+        Labels::by_track(&view.speakers),
         manifest.calendar.as_ref(),
         &terms,
         excerpt_budget(generator::context_tokens(), FINAL_EXCERPT_CHARS),

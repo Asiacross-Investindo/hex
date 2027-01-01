@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::*;
+use crate::meeting::query::Library;
 use crate::meeting::speakers::SpeakerId;
 use crate::meeting::{
     self, ActiveMeeting, NameSource, VoiceCluster, file_sha256, markdown, notes, read_manifest,
@@ -235,4 +236,34 @@ fn saving_is_refused_once_the_transcript_or_its_names_changed() {
     let untouched = call.read("manifest.json");
     assert!(refused(&stale), "another transcript");
     assert_eq!(call.read("manifest.json"), untouched);
+}
+
+#[test]
+fn one_name_for_two_speakers_reads_as_one_everywhere_and_both_can_still_be_named() {
+    let call = Call::new("joined");
+    let read = || {
+        Library::new(&call.base)
+            .meeting(&call.manifest().id)
+            .unwrap()
+    };
+    call.save([Some("Priya"), None, Some("priya")]).unwrap();
+
+    for text in [call.read("transcript.md"), call.exported()] {
+        assert!(text.contains("Priya") && !text.contains("priya"), "{text}");
+    }
+    let meeting = read();
+    let everyone = meeting.manifest.labels().everyone().collect::<Vec<_>>();
+    assert_eq!(everyone, ["You", "Them", "Priya", "Speaker 2"]);
+    assert_eq!(meeting.entries[1].speaker, meeting.entries[4].speaker);
+
+    // Each is still its own row to name, and the pane's snapshot still saves.
+    let names = meeting.nameable().unwrap();
+    assert_eq!(names, call.snapshot());
+    assert_eq!(names.speakers.len(), 3);
+    names
+        .save_in(&call.directory, &[name("Priya"), None, name("Ben")])
+        .unwrap();
+    let everyone = read();
+    let everyone = everyone.manifest.labels().everyone().collect::<Vec<_>>();
+    assert_eq!(everyone, ["You", "Them", "Priya", "Speaker 2", "Ben"]);
 }
