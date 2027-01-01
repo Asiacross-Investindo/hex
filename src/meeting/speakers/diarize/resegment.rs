@@ -267,7 +267,11 @@ pub(super) fn score_turn(
         }
         let disc_margin = top.disc_cos - second.disc_cos;
         let raw_margin = top.raw_cos - second.raw_cos;
-        (top.raw_cos >= 0.45 && disc_margin >= 0.06 && raw_margin >= 0.05 && top.as_norm >= 0.9)
+        let lead = voices.thresholds.medium_lead;
+        (top.raw_cos >= 0.45
+            && disc_margin >= lead.debiased
+            && raw_margin >= lead.raw
+            && top.as_norm >= 0.9)
             .then_some(top.cluster_index)
     } else {
         let (top, second) = (ranked[0], ranked[1]);
@@ -276,7 +280,11 @@ pub(super) fn score_turn(
         }
         let disc_margin = top.disc_cos - second.disc_cos;
         let raw_margin = top.raw_cos - second.raw_cos;
-        (top.raw_cos >= 0.42 && disc_margin >= 0.04 && raw_margin >= 0.04 && top.as_norm >= 0.8)
+        let lead = voices.thresholds.long_lead;
+        (top.raw_cos >= 0.42
+            && disc_margin >= lead.debiased
+            && raw_margin >= lead.raw
+            && top.as_norm >= 0.8)
             .then_some(top.cluster_index)
     }
 }

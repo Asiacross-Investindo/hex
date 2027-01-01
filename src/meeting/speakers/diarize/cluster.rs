@@ -10,6 +10,7 @@ use zeroize::Zeroize;
 
 use super::super::campplus::Embedding;
 use super::seeds::Seed;
+use super::thresholds::Thresholds;
 
 /// Minimum purity-verified seeds required for a voice cluster to stand on its own.
 pub(super) const MIN_CLUSTER_SEEDS: usize = 3;
@@ -59,6 +60,8 @@ pub(super) struct ClusterMatch {
 pub(super) struct ClusteredVoices {
     pub(super) profiles: Vec<VoiceClusterProfile>,
     channel_axis: Option<(Embedding, f32)>,
+    /// What the voices were told apart under, and lines are matched under.
+    pub(super) thresholds: Thresholds,
 }
 
 impl Drop for ClusteredVoices {
@@ -132,7 +135,18 @@ impl ClusteredVoices {
     }
 }
 
+/// [`cluster_seeds_under`] a call's thresholds.
 pub(super) fn cluster_seeds(raw_seeds: &[Seed]) -> ClusteredVoices {
+    cluster_seeds_under(Thresholds::CALL, raw_seeds)
+}
+
+pub(super) fn cluster_seeds_under(thresholds: Thresholds, raw_seeds: &[Seed]) -> ClusteredVoices {
+    let mut voices = group_seeds(thresholds, raw_seeds);
+    voices.thresholds = thresholds;
+    voices
+}
+
+fn group_seeds(thresholds: Thresholds, raw_seeds: &[Seed]) -> ClusteredVoices {
     if raw_seeds.is_empty() {
         return ClusteredVoices::default();
     }
@@ -303,8 +317,8 @@ pub(super) fn cluster_seeds(raw_seeds: &[Seed]) -> ClusteredVoices {
         let unexplained = d_between <= 1.5 * max_within || reduction < 0.15;
         let route_switch_step = (avg_c >= 0.56 || (avg_c >= 0.46 && imp_pool.is_empty()))
             && !clusters_alternate(&valid[a], &valid[b], seeds);
-        let ambiguous =
-            (d_between < 2.0 * max_within || reduction < 0.24) && valid.len() > spectral_k;
+        let ambiguous = (d_between < thresholds.ambiguous_spread * max_within || reduction < 0.24)
+            && valid.len() > spectral_k;
 
         if unexplained || route_switch_step || ambiguous || valid.len() > MAX_CLUSTERS {
             let merged_b = valid.remove(b);
@@ -669,6 +683,7 @@ fn build_clustered_voices(
     ClusteredVoices {
         profiles,
         channel_axis,
+        thresholds: Thresholds::default(),
     }
 }
 
