@@ -100,6 +100,12 @@ impl Speakers {
         self.0.iter().find(|row| row.track == Some(track))
     }
 
+    /// The table as it was before anyone typed a name.
+    pub(in crate::meeting) fn forget_typed(&mut self) {
+        self.0.iter_mut().for_each(Speaker::restore);
+        self.0.retain(|row| row.from != NameSource::User);
+    }
+
     /// Whether any row is a remote speaker, not a whole track's name.
     pub(in crate::meeting) fn separated(&self) -> bool {
         self.0.iter().any(|row| row.track.is_none())
@@ -244,6 +250,17 @@ mod tests {
         assert_eq!(speakers.track_name(Microphone), name("Ben").as_ref());
         assert_eq!(speakers.track_name(System), None);
         speakers.name_track(Microphone, None, &[]);
+        assert_eq!(speakers, untouched);
+    }
+
+    #[test]
+    fn forgetting_every_typed_name_brings_back_the_table_hex_made() {
+        let (mut speakers, voice, shown) = call();
+        let untouched = speakers.clone();
+        speakers.rename(&voice, name("Ana"));
+        speakers.rename(&shown, name("Ana"));
+        speakers.name_track(MeetingSource::Microphone, name("Ben"), &[]);
+        speakers.forget_typed();
         assert_eq!(speakers, untouched);
     }
 

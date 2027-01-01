@@ -246,3 +246,90 @@ fn a_language_is_offered_only_by_models_that_take_one() {
     assert_eq!(choices_for(TranscriptionModelId::ParakeetV3), None);
     assert_eq!(language_hint(TranscriptionModelId::ParakeetV3, "nl"), None);
 }
+
+/// A meeting whose first remote line is voice 1, named `Ana`, and whose
+/// microphone is `Ben`.
+fn named_meeting(name: &str, id: &str) -> (PathBuf, MeetingManifest) {
+    use crate::meeting::{MeetingSource, SpeakerName, VoiceCluster};
+    let root = fixture_root(name, id);
+    let directory = root.join(id);
+    let mut manifest = read_manifest(&directory).unwrap();
+    let mut heard = lines(&directory);
+    let voice = manifest
+        .speakers
+        .add_voice(VoiceCluster::numbered(1).unwrap());
+    let remote = heard
+        .iter_mut()
+        .find(|entry| entry.source == MeetingSource::System);
+    remote.unwrap().speaker = Some(voice.clone());
+    manifest.speakers.rename(&voice, SpeakerName::parse("Ana"));
+    let microphone = MeetingSource::Microphone;
+    manifest
+        .speakers
+        .name_track(microphone, SpeakerName::parse("Ben"), &heard);
+    crate::meeting::publish_transcript_files(&directory, &manifest, &heard).unwrap();
+    write_manifest(&directory, &manifest).unwrap();
+    (root, manifest)
+}
+
+#[test]
+fn a_new_transcript_has_no_typed_names_and_restoring_the_old_one_brings_them_back() {
+    let id = "1790000000270-3007";
+    let (root, mut manifest) = named_meeting("names", id);
+    let directory = root.join(id);
+    let typed = manifest.speakers.clone();
+    let markdown = || fs::read_to_string(directory.join("transcript.md")).unwrap();
+    let named = markdown();
+    assert!(
+        named.contains(" Ana**") && named.contains(" Ben**"),
+        "{named}"
+    );
+
+    // The same voice number in the new transcript: nobody is Ana yet.
+    let incoming = TranscriptState {
+        speakers: start_over(&manifest).speakers,
+        ..TranscriptState::default()
+    };
+    let heard = heard_again(&lines(&directory));
+    swap(&directory, &mut manifest, &heard, incoming).unwrap();
+    let shown = markdown();
+    assert!(
+        shown.contains(" Speaker 1**") && shown.contains(" You**"),
+        "{shown}"
+    );
+    assert!(!shown.contains("Ana") && !shown.contains("Ben"), "{shown}");
+
+    restore_in(&directory, &mut manifest).unwrap();
+    assert_eq!(read_manifest(&directory).unwrap().speakers, typed);
+    assert_eq!(markdown(), named);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_cancelled_or_failed_run_leaves_the_names_alone() {
+    let id = "1790000000280-3008";
+    let (root, mut manifest) = named_meeting("names-kept", id);
+    let directory = root.join(id);
+    // Audio that was recorded but is gone, so no run reaches a model.
+    manifest.system.samples = 16_000;
+    write_manifest(&directory, &manifest).unwrap();
+    let read = || {
+        ["manifest.json", "transcript.ndjson", "transcript.md"]
+            .map(|file| fs::read(directory.join(file)).unwrap())
+    };
+    let before = read();
+    let selection = crate::transcription::models::TranscriptionSelection::default();
+    for cancelled in [true, false] {
+        let run = run(
+            &directory,
+            &selection,
+            None,
+            Arc::new(Counters::default()),
+            &AtomicBool::new(cancelled),
+        );
+        assert!(run.is_err());
+        assert_eq!(read(), before);
+        assert!(!has_previous(&directory));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
